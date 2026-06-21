@@ -706,6 +706,58 @@ be the actionable view, with the ability to also see *every* file examined.
 `features.md` §8 (filter set + search) & §10 (scanned-file persistence note),
 `ui-design.md` (Scan Results filters + search box), `phases.md` (Phase 4 filter/search tasks).
 
+### R11. Testing strategy ✅
+
+**Context.** Everything we build must be tested; we also have large-scale performance goals
+(§10) that ordinary unit/integration tests don't cover.
+
+**Decision.** Three test kinds — **unit** (core logic with injected fakes), **integration**
+(real temp dirs for the engine, real SQLite, mocked cloud SDKs), **performance** (benchmarks +
+large-fixture tests asserting bounded memory/throughput, build-tagged and run in a separate
+job). CI runs `-race`. **Coverage: gate core packages (~80%), report the rest** — rigor where
+the logic/risk lives, no low-value tests forced on glue. Testing is continuous (per phase), not
+a phase. Full detail in [`testing.md`](testing.md).
+
+**Affects:** new `testing.md`; `phases.md` (cross-cutting note + per-phase test tasks);
+`CLAUDE.md` testing section (adds the performance type + pointer).
+
+### R12. CI/CD and build pipeline ✅
+
+**Context.** We need automated checks and reproducible cross-platform deliverables. Wails builds
+the native webview per OS, so there is no single-host cross-compile of the packaged app.
+
+**Decision.** GitHub Actions. A **continuous workflow** (lint + `vet` + `-race` tests +
+core-coverage gate) on every PR; a **performance workflow** (scheduled/manual) for the perf
+tests; a **release workflow** on tag `vX.Y.Z` that builds on `ubuntu`/`macos`/`windows` runners,
+produces platform artifacts + a `SHA256SUMS`, and publishes a **GitHub Release**. No auto-update
+in v1 (YAGNI). Full detail in [`ci-cd.md`](ci-cd.md).
+
+**Affects:** new `ci-cd.md`; `phases.md` (Phase 1 CI setup; Phase 7 release workflow).
+
+### R13. User documentation (in-app, embedded) ✅
+
+**Context.** Users need docs; the app should work offline.
+
+**Decision.** Author docs as **Markdown in the repo**, **embed in the binary** via Go
+`//go:embed`, and render them in a **Help modal** reached from the workspace top bar; provide an
+**export/download** option. Single source of truth, version-locked to the app, fully offline.
+(Online publishing was considered and deferred — not needed for v1.)
+
+**Affects:** `features.md` §14; `architecture.md` (Technology Stack: docs-embedding row);
+`phases.md` (Phase 4 Help modal; Phase 7 content finalization).
+
+### R14. Code signing — deferred, checksums first ✅
+
+**Context.** Signed executables avoid OS "unidentified developer"/SmartScreen warnings, but
+require procured certificates (Apple Developer ~$99/yr; Windows code-signing ~$200–400/yr).
+
+**Decision.** **Ship initial releases unsigned with published `SHA256SUMS`**; document the OS
+warnings and checksum verification. Add signing later in the Release & Distribution phase:
+macOS Developer ID + notarization, Windows Authenticode (pursue EV), Linux GPG-signed checksums;
+all credentials as encrypted CI secrets. Planned now so the pipeline leaves room for it.
+
+**Affects:** `ci-cd.md` (signing section); `phases.md` (Phase 7 deferred signing tasks).
+
 ---
 
 ## Resolution Checklist
@@ -740,3 +792,7 @@ All decisions below have been reflected in the main plan docs (`[x]`).
 - [x] R8 — renamed "pair" → "mapping" everywhere (UI + schema `mapping`/`mapping_id` + spec docs); decisions C1–R7 retain old term as history
 - [x] R9 — iconography: OS app icon (`build/appicon.png`) + in-list status/action icons (Lucide, icon-not-color-alone)
 - [x] R10 — scan filters (default Changes) + path search; `preview_item` persists all **in-scope** files (incl. unchanged) for "All (incl. unchanged)"; excluded files never stored/shown
+- [x] R11 — testing strategy (unit/integration/performance; gate core ~80%) → `testing.md`
+- [x] R12 — CI/CD (PR lint+test+coverage; tagged cross-platform release to GitHub Releases) → `ci-cd.md`
+- [x] R13 — user docs embedded via `go:embed`, Help modal + export
+- [x] R14 — code signing deferred (checksums first); planned per-platform in Phase 7

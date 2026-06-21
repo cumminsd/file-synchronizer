@@ -14,6 +14,17 @@ Each phase produces a working, testable increment of the application. Phases are
 
 ---
 
+## Cross-Cutting (every phase)
+
+These are not phases — they run throughout and are listed here so they are not forgotten:
+
+- **Testing:** every change ships with unit / integration / performance tests per
+  [`testing.md`](testing.md). Each phase below lists its own test tasks.
+- **CI:** the GitHub Actions continuous workflow (lint + `-race` tests + core-coverage gate)
+  is stood up in Phase 1 and runs on every PR thereafter (see [`ci-cd.md`](ci-cd.md)).
+
+---
+
 ## Phase 1 — Foundation
 
 **Goal:** Project skeleton, tooling, and core data layer are in place.
@@ -39,6 +50,7 @@ Each phase produces a working, testable increment of the application. Phases are
 - [ ] Implement operational logger (rotating file in app-data dir, default level `info`) separate from `LogPort` — the two concerns must not be conflated (M2)
 - [ ] Acquire single-instance lock at startup (lockfile or OS primitive); second launch focuses the existing window and exits (M5)
 - [ ] Unit tests for catalog manager with in-memory SQLite
+- [ ] Set up GitHub Actions **continuous workflow**: `golangci-lint` + `go vet` + `go test -race`; coverage report gating core packages (~80%), reporting elsewhere (R11, R12 — see `ci-cd.md`, `testing.md`)
 
 ---
 
@@ -75,6 +87,7 @@ Each phase produces a working, testable increment of the application. Phases are
 - [ ] One-way sync (dest → source) with deletes
 - [ ] Unit tests for compare engine
 - [ ] Integration tests for sync engine with real temp directories
+- [ ] Performance tests (build-tagged): large temp-tree fixtures asserting bounded memory and acceptable scan/sync throughput per §10 (R11 — see `testing.md`)
 
 ---
 
@@ -133,7 +146,8 @@ Each phase produces a working, testable increment of the application. Phases are
   - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
 - [ ] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
 - [ ] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
-- [ ] End-to-end test: create catalog → scan → adjust actions → sync → view summary & log
+- [ ] Help modal: render Markdown docs embedded via `//go:embed`; reachable from the top bar; works offline; export/download a copy (R13)
+- [ ] End-to-end smoke test: create catalog → scan → adjust actions → sync → view summary & log (R11)
 
 ---
 
@@ -169,6 +183,24 @@ Each phase produces a working, testable increment of the application. Phases are
 
 ---
 
+## Phase 7 — Release & Distribution
+
+**Goal:** Reproducible, distributable builds for all three platforms, with a clear path to signed releases.
+
+- [ ] GitHub Actions **release workflow** on tag `vX.Y.Z`: build matrix on `ubuntu`/`macos`/`windows` runners via `wails build` (R12 — see `ci-cd.md`)
+- [ ] Produce platform deliverables (macOS `.app`/`.dmg`, Windows `.exe`/installer, Linux binary/AppImage/tar); embed version + commit via `-ldflags`
+- [ ] Generate `SHA256SUMS` across artifacts and publish a GitHub Release with artifacts + checksums (R12)
+- [ ] **Performance CI job** (scheduled/manual) running the `perf`-tagged tests/benchmarks (R11)
+- [ ] Finalize embedded user documentation content (Help modal); verify export/download (R13)
+- [ ] Document the "unidentified developer / SmartScreen" warnings and checksum verification for unsigned builds (R14)
+- [ ] **Code signing (deferred until certs procured) (R14):**
+  - [ ] macOS: Developer ID Application signing + `notarytool` notarization + staple
+  - [ ] Windows: Authenticode signing (`signtool`); pursue an EV cert for SmartScreen reputation
+  - [ ] Linux: GPG-sign `SHA256SUMS` (and/or sign packages)
+  - [ ] Store all signing/notarization credentials as encrypted GitHub Actions secrets
+
+---
+
 ## Future Phase — Scheduling
 
 **Goal:** Catalogs can be run automatically on a schedule.
@@ -196,4 +228,6 @@ gantt
     section Storage
     Phase 5 — External Drives     :p5, after p4, 7d
     Phase 6 — Cloud Adapters      :p6, after p5, 21d
+    section Release
+    Phase 7 — Release & Signing   :p7, after p6, 10d
 ```

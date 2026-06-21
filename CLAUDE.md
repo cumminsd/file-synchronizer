@@ -72,9 +72,12 @@ Follows standard Go project layout. All application code lives under `internal/`
 
 ## Testing
 
+- Every change ships with tests: **unit**, **integration**, or **performance** (see [`plan/testing.md`](plan/testing.md))
 - Unit tests use injected fakes for all ports
 - Integration tests for `SyncEngine` use real temp directories (no mocking the filesystem)
 - Cloud adapter tests use mocked SDK clients
+- Performance tests (benchmarks + large-fixture tests) validate the large-scale goals; build-tagged and run outside PR CI
+- CI gates core-package coverage (~80%) and reports the rest; tests run with `-race` (see [`plan/ci-cd.md`](plan/ci-cd.md))
 - No test-only branches in production code — wire dependencies explicitly in test setup
 
 ## Plans and Diagrams

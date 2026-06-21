@@ -11,6 +11,7 @@
 | Theming        | CSS custom properties             | Dark/light via variables + `prefers-color-scheme`; no CSS-in-JS |
 | Icons (in-app)  | Lucide (`lucide-svelte`)          | Tree-shakeable inline SVGs for status/action indicators and controls (R9) |
 | App icon (OS)   | Single `build/appicon.png` (1024²) | Wails generates platform variants (`.icns`/`.ico`/PNG) at build time (R9) |
+| User docs       | Markdown via Go `//go:embed`      | Bundled in the binary, rendered in the Help modal, works offline; exportable (R13) |
 | Database       | SQLite (WAL mode)                 | Embedded, zero-config, suitable for local state and logs     |
 | Cloud Adapters | Cloud SDKs (AWS, GDrive, Dropbox) | Official SDKs for each provider                              |
 

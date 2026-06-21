@@ -11,6 +11,8 @@ This folder contains the living plan for the File Synchronizer project. Each doc
 | [features.md](features.md)         | Feature specifications and acceptance criteria |
 | [data-model.md](data-model.md)     | SQLite schema and data flow                    |
 | [ui-design.md](ui-design.md)       | UI structure and screen flows                  |
+| [testing.md](testing.md)           | Testing strategy (unit / integration / performance) and coverage policy |
+| [ci-cd.md](ci-cd.md)               | CI/CD, cross-platform build, release, and code-signing plan |
 | [phases.md](phases.md)             | Implementation phases and milestones           |
 | [decisions.md](decisions.md) | Architecture decision record — *why* the key design choices were made (historical; main docs are authoritative for *what*) |
 

@@ -423,6 +423,27 @@ All `relative_path` values are normalized to **NFC** (Unicode canonical composit
 
 ---
 
+## 14. User Documentation (In-App Help)
+
+The application ships its own user documentation — no internet connection required.
+
+- Documentation is authored as **Markdown in the repository** and **embedded in the binary**
+  (Go `//go:embed`), so it is always available and versioned with the app it describes.
+- It is reached from a **Help** entry in the Run Workspace top bar, which opens a **Help modal**
+  that renders the Markdown (consistent with the workspace + modals model).
+- The user can **export/download a copy** (e.g. as HTML) for reading or printing outside the app.
+
+### Acceptance Criteria
+
+- Help is reachable from the main window and works fully offline
+- The bundled docs match the shipped version of the app (single source of truth in the repo)
+- Help content covers: creating catalogs and mappings, comparison strategies, filters
+  (excludes/includes) and global excludes, the scan/review and per-file actions, conflict
+  resolution, sync modes, and the deletion-safety behavior
+- The user can export/download a copy of the documentation
+
+---
+
 ## Future Features (Out of Scope Now)
 
 - **Scheduling**: Run a catalog sync automatically on a time interval or cron schedule
