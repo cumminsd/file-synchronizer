@@ -45,7 +45,7 @@ Scheduling is a planned future feature. Do not design current code around it or 
 
 ## File Structure (Target)
 
-Follows standard Go project layout. All application code lives under `internal/` (unexportable by design — this is a single binary, not a library). The Wails frontend lives in `web/`.
+Follows standard Go project layout. All application code lives under `internal/` (unexportable by design — this is a single binary, not a library). The Wails v2 frontend (Svelte + Vite) lives in `web/`.
 
 ```
 /
@@ -65,7 +65,7 @@ Follows standard Go project layout. All application code lives under `internal/`
 │       ├── gdrive/              # Google Drive adapter
 │       ├── dropbox/             # Dropbox adapter
 │       └── sqlite/              # SQLite state and log adapters
-├── web/                         # Wails frontend (HTML/JS/CSS)
+├── web/                         # Wails frontend (Svelte + Vite)
 ├── plan/                        # Project plan documents
 └── CLAUDE.md
 ```

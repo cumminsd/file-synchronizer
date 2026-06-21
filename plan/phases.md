@@ -25,17 +25,17 @@ Each phase produces a working, testable increment of the application. Phases are
 - [ ] Enable SQLite WAL mode on database open (S8)
 - [ ] Create `schema_migrations` table; implement forward-only, numbered migration runner that runs at startup before the app serves any request — migration failure is fatal (M1)
 - [ ] Resolve and inject `app.db` path from per-OS application-data directory at the composition root; tests pass a temp path (M1)
-- [ ] Create SQLite schema migrations (catalog, sync_pair, filter_rule, file_state, sync_log, sync_log_entry)
-  - [ ] `file_state` includes `sync_pair_id` FK; uniqueness key is `(sync_pair_id, side, relative_path)` (C1)
-  - [ ] `sync_log_entry` includes `sync_pair_id` FK (C1)
+- [ ] Create SQLite schema migrations (catalog, mapping, filter_rule, file_state, sync_log, sync_log_entry)
+  - [ ] `file_state` includes `mapping_id` FK; uniqueness key is `(mapping_id, side, relative_path)` (C1)
+  - [ ] `sync_log_entry` includes `mapping_id` FK (C1)
   - [ ] `sync_log.files_errored INTEGER NOT NULL DEFAULT 0`; `sync_log.status` enum: `completed` | `completed_with_errors` | `stopped` | `errored` (C2)
   - [ ] `sync_log_entry.action` includes `error` value; `detail` column carries error message + context (C2)
-  - [ ] Single `filter_rule` table for both pair filters and global excludes (R3): `sync_pair_id` FK **nullable** (NULL = global), `mode` (`include`|`exclude`), `pattern`, `kind` (`dir_anywhere`|`glob`|`anchored_path`), `description`, `enabled`, `sort_order`; CHECK `sync_pair_id IS NULL ⇒ mode = 'exclude'`
-  - [ ] Seed default global excludes on first launch as `filter_rule` rows with `sync_pair_id = NULL` (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) (R3)
+  - [ ] Single `filter_rule` table for both mapping filters and global excludes (R3): `mapping_id` FK **nullable** (NULL = global), `mode` (`include`|`exclude`), `pattern`, `kind` (`dir_anywhere`|`glob`|`anchored_path`), `description`, `enabled`, `sort_order`; CHECK `mapping_id IS NULL ⇒ mode = 'exclude'`
+  - [ ] Seed default global excludes on first launch as `filter_rule` rows with `mapping_id = NULL` (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) (R3)
   - [ ] `catalog.case_sensitivity` column: `sensitive` | `insensitive`, default `sensitive` (S6)
-  - [ ] `sync_pair.comparison_strategy` column: `size_and_date` | `checksum` (R2, R4)
+  - [ ] `mapping.comparison_strategy` column: `size_and_date` | `checksum` (R2, R4)
   - [ ] `preview_item` staging table keyed by `preview_id` (S1)
-- [ ] Implement `CatalogManager` (CRUD for catalogs, pairs, and filter rules)
+- [ ] Implement `CatalogManager` (CRUD for catalogs, mappings, and filter rules)
 - [ ] Implement operational logger (rotating file in app-data dir, default level `info`) separate from `LogPort` — the two concerns must not be conflated (M2)
 - [ ] Acquire single-instance lock at startup (lockfile or OS primitive); second launch focuses the existing window and exits (M5)
 - [ ] Unit tests for catalog manager with in-memory SQLite
@@ -54,15 +54,15 @@ Each phase produces a working, testable increment of the application. Phases are
   - [ ] Skip symlinks: log as skipped, do not follow (S7)
 - [ ] Implement `CompareEngine` (two strategies: `size_and_date` — differs if size OR mtime differ; `checksum`) (R4)
   - [ ] Mtime comparisons use UTC with a 2-second tolerance window to cover FAT granularity; times within tolerance are treated as equal (S3)
-  - [ ] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the pair's strategy is `checksum` (or a server hash is freely available) (S4)
+  - [ ] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the mapping's strategy is `checksum` (or a server hash is freely available) (S4)
 - [ ] Implement `FilterEngine`
-  - [ ] Build predicates **per sync pair** from one `filter_rule` query: global rows (`sync_pair_id IS NULL`) + that pair's rows (S6, R3)
-  - [ ] At pair start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
+  - [ ] Build predicates **per mapping** from one `filter_rule` query: global rows (`mapping_id IS NULL`) + that mapping's rows (S6, R3)
+  - [ ] At mapping start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
   - [ ] Expose `ShouldDescend` predicate from the two prunable sets, passed into `StoragePort.Walk` (S6)
   - [ ] Honor `catalog.case_sensitivity`; use case-folded set keys when `insensitive` (S6)
   - [ ] Filters scope deletes: any file out of scope is invisible to delete logic and never deleted (C5)
-- [ ] Implement global exclude list evaluation (applied before pair-level filters)
-- [ ] Implement `SyncEngine` (preview generation and execution for local pairs)
+- [ ] Implement global exclude list evaluation (applied before mapping-level filters)
+- [ ] Implement `SyncEngine` (preview generation and execution for local mappings)
   - [ ] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
   - [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
   - [ ] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
@@ -70,7 +70,7 @@ Each phase produces a working, testable increment of the application. Phases are
   - [ ] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
   - [ ] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
   - [ ] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
-  - [ ] Multi-pair loop: a catalog sync runs its `sync_pair` rows sequentially; preview and summary aggregate totals across pairs; `ctx` cancel halts at the next file boundary regardless of which pair is active (C1)
+  - [ ] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
 - [ ] One-way sync (source → dest) with deletes
 - [ ] One-way sync (dest → source) with deletes
 - [ ] Unit tests for compare engine
@@ -84,7 +84,7 @@ Each phase produces a working, testable increment of the application. Phases are
 
 - [ ] Implement two-way sync mode in `SyncEngine`
 - [ ] Implement `ConflictDetector` using `file_state` records
-  - [ ] "Changed since last sync" is evaluated using the same signal as the pair's comparison strategy (`size_and_date` → size + mtime; `checksum` → stored hash) for consistency between compare and conflict logic (S4)
+  - [ ] "Changed since last sync" is evaluated using the same signal as the mapping's comparison strategy (`size_and_date` → size + mtime; `checksum` → stored hash) for consistency between compare and conflict logic (S4)
   - [ ] For "newer wins": compare mtimes in UTC with 2-second tolerance; treat within-tolerance as equal; when both sides changed and times are within tolerance, flag as conflict — do not guess (S3)
   - [ ] If an endpoint's mtime is unreliable (e.g. S3 upload-time), fall back to the negotiated hash per C3; document that "newer wins" is unavailable for that endpoint (S3)
 - [ ] Persist file state after each successful sync
@@ -97,25 +97,38 @@ Each phase produces a working, testable increment of the application. Phases are
 
 **Goal:** Full desktop UI wired to the backend via Wails.
 
-- [ ] Scaffold Wails frontend in `web/` (HTML/JS/CSS)
-- [ ] Catalog List screen
-- [ ] Settings — Global Excludes screen
-- [ ] Settings — Sync log retention value (default keep-last-50 per catalog) (M3)
-- [ ] Create / Edit Catalog screen
-  - [ ] Per-pair comparison-strategy selector (`Size & Date` / `Checksum`) on each pair (R2, R4)
-  - [ ] Per-pair filter editor: each source/destination pair has its own Excludes/Includes set (S6)
-  - [ ] Exclude-type selector offering "Exclude a folder" (`dir_anywhere`), "Exclude by file pattern" (`glob`), and "Exclude a specific file or path" (`anchored_path`) for both pair-level and global excludes (S6)
-  - [ ] Case-sensitivity option (`sensitive` / `insensitive`) per catalog (S6)
-- [ ] Catalog Detail screen
-- [ ] Preview Results screen (with filter tabs)
-  - [ ] Preview clearly distinguishes "will delete (was synced before, now gone from source)" from "exists only on destination (not in scope / never synced)" (C5)
-  - [ ] Deletion safety confirmation dialog: displayed when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%). Confirm?") (C5)
-- [ ] Sync Progress screen (live progress from backend)
-- [ ] Sync Summary screen
+- [ ] Scaffold Wails v2 frontend in `web/` with **Svelte + Vite** (R7)
+  - [ ] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
+  - [ ] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
+  - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
+- [ ] Run Workspace (the single main view; opens to the last-used catalog; empty state auto-opens the New Catalog modal)
+  - [ ] Top bar: catalog selector, [Edit Catalog], [Settings], [History], [+ New Catalog], theme toggle
+  - [ ] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
+  - [ ] [Scan] disabled while a sync is running (one active sync at a time) (S8)
+- [ ] Scan Results (editable change list, replaces the main area after a scan)
+  - [ ] Filter tabs (All / Different / New / Deleted / Conflicts), per-mapping grouping, virtual scrolling (10k+ rows)
+  - [ ] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
+  - [ ] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
+  - [ ] Multi-select + bulk-apply one action to selected rows (R6)
+  - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
+- [ ] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
+- [ ] Edit Mapping / New Mapping modal
+  - [ ] Endpoints (source/destination type + path + Browse picker)
+  - [ ] Comparison-strategy selector (`Size & Date` / `Checksum`); S3 size-only notice surfaced inline (R2, R4)
+  - [ ] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
+  - [ ] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
+- [ ] Settings modal
+  - [ ] Global excludes (same rule type, global scope; exclude-only) with type selector + enable toggle (S6, R3, R5)
+  - [ ] Sync log retention value (default keep-last-50 per catalog) (M3)
+  - [ ] Appearance: dark / light / system theme (R7)
+- [ ] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
+- [ ] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
+- [ ] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
   - [ ] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
   - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
-- [ ] Sync Log Viewer screen
-- [ ] End-to-end test: create catalog → preview → sync → view log
+- [ ] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
+- [ ] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
+- [ ] End-to-end test: create catalog → scan → adjust actions → sync → view summary & log
 
 ---
 
@@ -133,13 +146,13 @@ Each phase produces a working, testable increment of the application. Phases are
 
 **Goal:** Each cloud target is implemented and testable.
 
-- [ ] Extend `StoragePort` with `CompareCapabilities` descriptor (`ModifiedTime bool`, `ContentHash bool`, `HashAlgorithm string`); validate each pair's chosen comparison strategy against that pair's endpoints at catalog-save time. For a `size_and_date` pair on S3, surface that the date half is unreliable — compare by size only or prompt for `checksum` (no silent trust) (C3, R4)
+- [ ] Extend `StoragePort` with `CompareCapabilities` descriptor (`ModifiedTime bool`, `ContentHash bool`, `HashAlgorithm string`); validate each mapping's chosen comparison strategy against that mapping's endpoints at catalog-save time. For a `size_and_date` mapping on S3, surface that the date half is unreliable — compare by size only or prompt for `checksum` (no silent trust) (C3, R4)
 - [ ] Implement `S3Adapter` (list, copy, delete via AWS SDK)
   - [ ] Account for S3 eventual consistency: do not cache listing aggressively; re-list rather than assume read-after-write (M4)
   - [ ] Multipart upload: abort incomplete uploads on failure or stop; never leave a partial object at the final key (S5)
   - [ ] `CompareCapabilities`: `ModifiedTime: false` (S3 `LastModified` is upload time only); implement download-and-hash fallback for checksum strategy (C3)
 - [ ] Implement `GoogleDriveAdapter`
-  - [ ] Cloud folder picker: after credentials/OAuth, user browses provider in-app and picks a folder; store the Drive folder ID as the stable identifier in `sync_pair` paths (M4)
+  - [ ] Cloud folder picker: after credentials/OAuth, user browses provider in-app and picks a folder; store the Drive folder ID as the stable identifier in `mapping` paths (M4)
   - [ ] `CompareCapabilities`: `ContentHash: true`, `HashAlgorithm: "md5"` (C3)
 - [ ] Implement `DropboxAdapter`
   - [ ] Cloud folder picker: store Dropbox stable path as identifier (M4)

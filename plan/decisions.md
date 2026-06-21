@@ -565,6 +565,101 @@ date-only strategies are removed (YAGNI — no stated need).
 `ui-design.md` (Comparison selector shows `Size & Date` / `Checksum`), `phases.md`
 (`CompareEngine` two strategies + S3 save-time handling).
 
+### R5. Include filters — considered for removal, kept ✅
+
+**Context.** During UI design we questioned whether include filters earn their keep, and briefly
+planned to drop them (which would also have removed `filter_rule.mode` and the R3 mode CHECK).
+
+**Decision.** **Keep includes.** The deciding case is allowlisting — "sync *only* `**/*.jpg`
+from a mixed folder" — which excludes cannot express (glob has no negation). Includes stay a
+**pair-level, opt-in** capability with these semantics (already in the committed schema, so no
+change was needed):
+
+- An **empty include set means "include everything"** — there is no literal `**/*` default row
+  (such a row would be a no-op that paradoxically blocks allowlist behavior until deleted).
+- When ≥1 include exists, only files matching an include are in scope; **excludes always win.**
+- **Global rules remain exclude-only** (R3 CHECK preserved) — a global allowlist is nonsensical.
+
+**Affects:** none structurally (schema already supported it). `ui-design.md` Edit Pair modal
+re-adds the Includes sub-list after the rewrite had removed it.
+
+### R6. Scan is an interactive, editable reconciliation ✅
+
+**Context.** The original preview was a passive confirm/cancel list. UI design established that
+the user should be able to **override the action on any file** before syncing — change copy
+direction, switch to delete, or ignore — and that this same control should resolve conflicts.
+
+**Decision.** The scan result is editable. Each file has a `proposed_action` (engine-computed)
+and a `chosen_action` (user-overridable; what executes). Per-file actions: `copy_to_dest`,
+`copy_to_source`, `delete`, `ignore`. The `sync_mode` only generates defaults (R2/R1 lineage);
+overrides may deviate and are flagged. Multi-select bulk apply is supported. `Ignore` is
+this-run-only.
+
+- **Conflict resolution collapses into this control** — no separate conflict dialog. A conflict
+  row proposes `decide`; the user picks `→Dest` / `←Source` / `Ignore`. `Sync` is blocked until
+  all conflicts are resolved or ignored.
+- **Schema ripples:** `preview_item` gains `proposed_action` + `chosen_action` (replacing the
+  old `direction`); `sync_log` gains `files_ignored` (replacing `files_skipped`);
+  `sync_log_entry.action` collapses the `conflict_*` values into ordinary actions plus `ignored`
+  (`copy_to_dest`/`copy_to_source`/`delete_dest`/`delete_source`/`ignored`/`error`) and gains a
+  `was_conflict` flag so history still shows which rows were conflicts.
+
+**Affects:** `data-model.md` (`preview_item`, `sync_log`, `sync_log_entry`), `features.md` §7
+(interactive scan), §8 (scan filters), §9 (ignored stat), §12 (inline conflict resolution),
+`ui-design.md` (already reflects this — Scan Results screen).
+
+### R7. Frontend stack: Svelte on Wails v2 ✅
+
+**Context.** The frontend library was left open. The deciding requirement is the **Scan Results
+screen**: a virtualized, *editable* list of 10k+ rows (per-row action control, multi-select,
+bulk apply, filter tabs, conflict-blocking) plus high-frequency live progress updates. The
+goal is "simple and easy to maintain," with dark/light mode.
+
+**Decision.** Build the frontend with **Svelte + Vite** inside **Wails v2**.
+
+- Svelte compiles to small vanilla JS (no virtual-DOM runtime) — fast and tiny in a webview;
+  components are low-ceremony and readable, the best fit for "simple/maintainable."
+- **TanStack Virtual** (Svelte adapter) handles the virtualized scan list and log viewer — a
+  proven tool for the one genuinely hard widget; row/selection state stays in Svelte.
+- **Theming:** CSS custom properties + `prefers-color-scheme`, persisted. No CSS-in-JS.
+- **State:** Svelte's built-in reactivity/stores; **no** Redux/Pinia-style library (YAGNI).
+- **Thin view layer:** all logic stays in the Go core behind ports; the UI calls Wails-bound
+  methods (`RunScan`, `ExecuteSync`, `StopSync`, `SaveCatalog`, …) and renders Go events. This
+  keeps the framework choice low-stakes — a thin event-driven view is cheap to re-skin.
+- **Wails v2 (stable)**, not v3-alpha (fail-fast / no speculative tech).
+
+**Considered:** Vue 3 (strong, more mainstream — the swap-in if ubiquity is later preferred);
+React (best off-the-shelf table tooling but heaviest/most boilerplate); vanilla/Lit (rejected —
+hand-rolling a virtualized editable grid is the maintenance burden we want to avoid).
+
+**Affects:** `architecture.md` (Technology Stack table + thin-view-layer note), `phases.md`
+(Phase 4 scaffold tasks). Project `CLAUDE.md` file-structure note updated (`web/` is Svelte).
+
+### R8. Rename "pair" → "mapping" (user-facing and schema) ✅
+
+**Context.** "Pair" is engineer-speak; users don't think in pairs. "Set" (considered) is too
+vague and doesn't convey source→destination. "Folder Pair" (the domain standard) keeps "pair"
+and wrongly implies folders (our endpoints include S3 buckets, Drive locations). **Mapping** —
+"map a source to a destination" — is endpoint-agnostic, conveys direction, and reads naturally.
+
+**Decision.** Rename the concept to **mapping** **everywhere** — UI labels, schema entity, and
+all plan docs — for one consistent vocabulary.
+
+| Was | Now |
+| --- | --- |
+| `sync_pair` (table/entity) | `mapping` |
+| `sync_pair_id` (FK) | `mapping_id` |
+| "pair" / "sync pair" (prose, UI) | "mapping" |
+| "Add/Edit/New Pair" (UI) | "Add/Edit/New Mapping" |
+
+**Note for this record:** entries C1–R7 above were written before this rename and still say
+`sync_pair` / `sync_pair_id` / "pair" — that is the historical name. Per this record's policy
+(don't rewrite history; add a follow-up), they are left as-written; read `sync_pair` ≡
+`mapping` and `sync_pair_id` ≡ `mapping_id` throughout the earlier entries.
+
+**Affects:** `data-model.md`, `architecture.md`, `features.md`, `ui-design.md`, `phases.md`
+(all renamed). `decisions.md` C1–R7 intentionally retain the old term as history.
+
 ---
 
 ## Resolution Checklist
@@ -593,3 +688,7 @@ All decisions below have been reflected in the main plan docs (`[x]`).
 - [x] R2 — `comparison_strategy` moved from `catalog` to `sync_pair`; strategy scoped per pair across all docs
 - [x] R3 — `global_exclude_rule` + `filter_rule` unified into one `filter_rule` table (nullable `sync_pair_id` = scope)
 - [x] R4 — comparison strategies collapsed to `size_and_date` | `checksum`; explicit S3 date handling
+- [x] R5 — include filters kept (allowlisting); empty = include-all, no default `**/*`; globals exclude-only
+- [x] R6 — scan is interactive: `preview_item` proposed/chosen action, inline conflict resolution, `files_ignored`, `was_conflict`
+- [x] R7 — frontend stack locked: Svelte + Vite + TanStack Virtual + CSS variables on Wails v2
+- [x] R8 — renamed "pair" → "mapping" everywhere (UI + schema `mapping`/`mapping_id` + spec docs); decisions C1–R7 retain old term as history

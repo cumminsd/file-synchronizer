@@ -5,9 +5,14 @@
 | Layer          | Technology                        | Reason                                                       |
 | -------------- | --------------------------------- | ------------------------------------------------------------ |
 | Backend        | Go                                | Performance, cross-platform, strong stdlib for file I/O      |
-| Frontend       | Wails + HTML/JS/CSS               | Native desktop shell with web-based UI, no Electron overhead |
+| Desktop shell  | Wails v2                          | Native webview shell over the Go binary, no Electron overhead |
+| Frontend       | Svelte + Vite                     | Compiles to small vanilla JS (no VDOM runtime); minimal, readable, reactive — fits a thin webview view layer (R7) |
+| Large lists    | TanStack Virtual (Svelte adapter) | Virtualized rendering for the 10k+ row scan list and log viewer |
+| Theming        | CSS custom properties             | Dark/light via variables + `prefers-color-scheme`; no CSS-in-JS |
 | Database       | SQLite (WAL mode)                 | Embedded, zero-config, suitable for local state and logs     |
 | Cloud Adapters | Cloud SDKs (AWS, GDrive, Dropbox) | Official SDKs for each provider                              |
+
+The frontend stays a **thin view layer**: it calls Wails-bound Go methods (`RunScan`, `ExecuteSync`, `StopSync`, `SaveCatalog`, …) and renders Go events (live progress). All business logic lives in the Go core behind the ports, so the UI is replaceable without touching logic. State is held in Svelte's built-in reactivity/stores — no separate state-management library (YAGNI).
 
 ---
 
@@ -49,7 +54,7 @@ graph TD
 
 ## Sync Flow
 
-A catalog sync runs each `sync_pair` **sequentially** as an independent sub-sync. The preview and execution summaries aggregate totals across all pairs; each file row is attributed to its specific pair via `sync_pair_id`. A `ctx` cancel halts at the next file boundary regardless of which pair is active; the summary reports which pairs completed.
+A catalog sync runs each `mapping` **sequentially** as an independent sub-sync. The preview and execution summaries aggregate totals across all mappings; each file row is attributed to its specific mapping via `mapping_id`. A `ctx` cancel halts at the next file boundary regardless of which mapping is active; the summary reports which mappings completed.
 
 ```mermaid
 sequenceDiagram
@@ -65,35 +70,35 @@ sequenceDiagram
 
     User->>UI: Select catalog and trigger sync preview
     UI->>SyncEngine: RunPreview(ctx, catalog)
-    loop For each sync_pair in catalog (sequential)
-        SyncEngine->>FilterEngine: BuildPredicates(globalExcludes, pair.rules, catalog.case_sensitivity)
+    loop For each mapping in catalog (sequential)
+        SyncEngine->>FilterEngine: BuildPredicates(globalExcludes, mapping.rules, catalog.case_sensitivity)
         FilterEngine-->>SyncEngine: ShouldDescend predicate + compiled globs
         SyncEngine->>Adapter: Walk(source, ShouldDescend)
         SyncEngine->>Adapter: Walk(destination, ShouldDescend)
         Note over SyncEngine,Adapter: Entries stream — no full in-memory listing
-        SyncEngine->>CompareEngine: NegotiateStrategy(sourceCapabilities, destCapabilities, pair.comparison_strategy)
+        SyncEngine->>CompareEngine: NegotiateStrategy(sourceCapabilities, destCapabilities, mapping.comparison_strategy)
         CompareEngine-->>SyncEngine: Resolved comparison algorithm
         SyncEngine->>CompareEngine: Compare(sourceEntries, destEntries, strategy)
         CompareEngine-->>SyncEngine: DiffResult (streamed)
         SyncEngine->>ConflictDetector: DetectConflicts(DiffResult, StateDB)
         ConflictDetector-->>SyncEngine: ConflictReport
-        SyncEngine->>StateDB: PersistPreviewItems(sync_pair_id, diffs) → preview_id
+        SyncEngine->>StateDB: PersistPreviewItems(mapping_id, diffs) → preview_id
     end
-    SyncEngine-->>UI: preview_id (aggregated totals across pairs)
+    SyncEngine-->>UI: preview_id (aggregated totals across mappings)
     User->>UI: Browse preview (paginated from staging table)
     User->>UI: Confirm sync
     UI->>SyncEngine: ExecuteSync(ctx, previewId)
-    loop For each sync_pair (sequential, streaming from preview staging table)
+    loop For each mapping (sequential, streaming from preview staging table)
         loop For each file operation
             SyncEngine->>SyncEngine: Check ctx.Done() before starting file
             alt Stop requested
-                SyncEngine-->>UI: Stopped (partial SyncResult — reports completed pairs)
+                SyncEngine-->>UI: Stopped (partial SyncResult — reports completed mappings)
             else Continue
                 SyncEngine->>Adapter: Re-stat file (size + mtime re-validation)
                 Note over SyncEngine,Adapter: Re-hash only if size/mtime changed (checksum mode)
                 SyncEngine->>Adapter: CopyFile / DeleteFile (write-temp + fsync + rename; abort dangling multipart on failure)
-                SyncEngine->>StateDB: UpdateFileState(sync_pair_id, side, relative_path)
-                SyncEngine->>LogStore: WriteLog(sync_pair_id, action, detail)
+                SyncEngine->>StateDB: UpdateFileState(mapping_id, side, relative_path)
+                SyncEngine->>LogStore: WriteLog(mapping_id, action, detail)
                 SyncEngine-->>UI: Progress update
             end
         end
@@ -176,15 +181,15 @@ type CompareCapabilities struct {
 Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (<-chan Entry, <-chan error)
 ```
 
-**Comparison algorithm negotiation (C3).** The `CompareEngine` inspects both sides' `CompareCapabilities` and resolves the comparison algorithm for the pair:
+**Comparison algorithm negotiation (C3).** The `CompareEngine` inspects both sides' `CompareCapabilities` and resolves the comparison algorithm for the mapping:
 
 1. If both sides expose the **same** `HashAlgorithm` → compare server-side hashes directly. No transfer required.
 2. Otherwise (mismatched or absent algorithms) → read content from both sides and compute SHA-256. For a cloud side this means a download. This is the accepted cost of certainty when the user chose checksum mode.
 3. Short-circuit: if sizes already differ, the files differ — no hashing is performed.
 
-The `size_and_date` strategy uses capability negotiation and never triggers a download. Comparison strategy is set **per sync pair**. At catalog-save time, each pair's chosen strategy is validated against that pair's two endpoints. For a `size_and_date` pair on S3 — where `LastModified` is upload time, not original mtime — the editor surfaces this explicitly: the pair compares by **size only** (the unreliable date half is dropped, not silently trusted) or the user switches it to `checksum`.
+The `size_and_date` strategy uses capability negotiation and never triggers a download. Comparison strategy is set **per mapping**. At catalog-save time, each mapping's chosen strategy is validated against that mapping's two endpoints. For a `size_and_date` mapping on S3 — where `LastModified` is upload time, not original mtime — the editor surfaces this explicitly: the mapping compares by **size only** (the unreliable date half is dropped, not silently trusted) or the user switches it to `checksum`.
 
-**Traversal and filtering (S6).** Filters are scoped per sync pair, so the engine builds predicates **once per pair**. At the start of each pair the `FilterEngine` loads the relevant `filter_rule` rows in one query — the global rules (`sync_pair_id IS NULL`) plus that pair's own rows — and builds:
+**Traversal and filtering (S6).** Filters are scoped per mapping, so the engine builds predicates **once per mapping**. At the start of each mapping the `FilterEngine` loads the relevant `filter_rule` rows in one query — the global rules (`mapping_id IS NULL`) plus that mapping's own rows — and builds:
 
 - a **set** of `dir_anywhere` directory names (O(1) lookup per directory),
 - a **set** of `anchored_path` relative paths (O(1) lookup per entry),
