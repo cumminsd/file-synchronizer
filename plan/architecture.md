@@ -9,6 +9,8 @@
 | Frontend       | Svelte + Vite                     | Compiles to small vanilla JS (no VDOM runtime); minimal, readable, reactive — fits a thin webview view layer (R7) |
 | Large lists    | TanStack Virtual (Svelte adapter) | Virtualized rendering for the 10k+ row scan list and log viewer |
 | Theming        | CSS custom properties             | Dark/light via variables + `prefers-color-scheme`; no CSS-in-JS |
+| Icons (in-app)  | Lucide (`lucide-svelte`)          | Tree-shakeable inline SVGs for status/action indicators and controls (R9) |
+| App icon (OS)   | Single `build/appicon.png` (1024²) | Wails generates platform variants (`.icns`/`.ico`/PNG) at build time (R9) |
 | Database       | SQLite (WAL mode)                 | Embedded, zero-config, suitable for local state and logs     |
 | Cloud Adapters | Cloud SDKs (AWS, GDrive, Dropbox) | Official SDKs for each provider                              |
 

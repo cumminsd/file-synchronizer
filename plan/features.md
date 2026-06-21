@@ -237,15 +237,23 @@ Each row carries a **proposed action** (computed from the mapping's `sync_mode` 
 
 ## 8. Scan Filters
 
-The scan UI supports filtering the list of pending changes.
+The scan UI supports filtering the list. The **default view is Changes** (everything that will result in an action) — the view the user almost always wants.
 
-| Filter         | Shows                                            |
-| -------------- | ------------------------------------------------ |
-| All            | Every file in scope                              |
-| Different only | Files that differ between source and destination |
-| New only       | Files that exist on one side but not the other   |
-| Deleted only   | Files that will be deleted                       |
-| Conflicts only | Files flagged as conflicting (two-way mode)      |
+| Filter          | Shows                                                                          |
+| --------------- | ------------------------------------------------------------------------------ |
+| **Changes** *(default)* | Every in-scope file with a pending action — new, modified, deleted, or conflict |
+| All (incl. unchanged) | Every **in-scope** file, including the unchanged/in-sync ones (the "would this sync if it changed?" view) |
+| New             | Files that exist on one side but not the other (to be copied)                  |
+| Modified        | Files that differ between source and destination                               |
+| Deleted         | Files that will be deleted                                                     |
+| Conflicts       | Files flagged as conflicting (two-way mode)                                    |
+| Ignored         | Files the user set to `Ignore` for this run                                    |
+
+**Scope:** the list only ever contains **in-scope files** — those that pass the global excludes, the mapping's excludes, and (if an include allowlist is present) an include. Files excluded by any filter are never enumerated, stored, or shown — not even under "All (incl. unchanged)". Excluded directories are pruned during the walk and never descended into.
+
+In addition to the category filter, a **path/filename search box** narrows the list by substring — essential when a scan returns tens of thousands of rows. Filters and search compose (e.g. "Deleted" + search `docs/`).
+
+The "All (incl. unchanged)" view requires the scan to retain unchanged in-scope files: `preview_item` persists **every in-scope file** (including `no_change`), not just actionable ones. This is disk-backed and paginated/virtual-scrolled, so memory stays bounded; the cost is scan time and transient preview storage that scale with the **in-scope** file count — not total files on disk, since excluded subtrees are pruned (see §10).
 
 ---
 
@@ -298,11 +306,16 @@ Syncs may involve thousands of files and many gigabytes of data. The application
 - Both file count (`n / total`) and bytes transferred (`X MB / Y GB`) are shown during sync
 - Byte totals are computed during the preview phase so the progress bar is accurate from the start
 
+### Scanned-file persistence
+
+The scan persists **every in-scope file** to `preview_item` (including unchanged) so the "All (incl. unchanged)" filter can list them (§8). Excluded files are never enumerated or stored. This is disk-backed and read back by pagination + virtual scrolling, so **memory stays bounded** regardless of tree size. The cost is borne on disk and at scan time: insert volume and transient preview-table size scale with the **in-scope** file count (not total files on disk — excluded subtrees are pruned), and the rows are pruned when the sync completes or is replaced.
+
 ### Acceptance Criteria
 
-- Preview results list renders smoothly with 10,000+ entries
+- Scan results list renders smoothly with 10,000+ entries
 - Sync log viewer renders smoothly with 10,000+ entries
-- Memory usage does not grow proportionally with file count during sync execution
+- Memory usage does not grow proportionally with file count during scan or sync execution (preview is disk-backed and paginated)
+- The scan list reflects status and action via icons (not text/color alone) for fast visual scanning (see UI design)
 
 ---
 

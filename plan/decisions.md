@@ -660,6 +660,52 @@ all plan docs — for one consistent vocabulary.
 **Affects:** `data-model.md`, `architecture.md`, `features.md`, `ui-design.md`, `phases.md`
 (all renamed). `decisions.md` C1–R7 intentionally retain the old term as history.
 
+### R9. Iconography — OS app icon + in-list status/action icons ✅
+
+**Context.** A 10k+ row scan list is far easier to read with glanceable icons than with text
+per row; and the app needs an OS icon (taskbar/dock/window/installer).
+
+**Decision.**
+
+- **OS app icon:** a single `build/appicon.png` (1024×1024) source; Wails generates the
+  platform variants (`.icns` / embedded `.ico` / Linux PNG) at build time.
+- **In-list icons:** every scan row carries a **status icon** (New `+`, Modified `±`,
+  Deleted `🗑`, Conflict `⚠`, Unchanged `=`) and the ACTION control shows a **direction/action
+  icon** (→ Dest, ← Source, Delete, Ignore `⊘`, Decide `?`). A ⚑ marks rows whose chosen action
+  deviates from the `sync_mode` default.
+- **Accessibility:** icon carries the meaning; color only reinforces — **never color alone**
+  (colorblind- and theme-safe).
+- **Icon set:** **Lucide** (`lucide-svelte`) — tree-shakeable inline SVGs, consistent, MIT;
+  also used for top-bar/modal controls.
+
+**Affects:** `architecture.md` (Technology Stack: in-app icons + OS app icon rows),
+`ui-design.md` (Scan Results icon legend), `features.md` §10 (icon acceptance criterion),
+`phases.md` (Phase 4: Lucide + app-icon tasks).
+
+### R10. Scan filters, search, and "All (incl. unchanged)" visibility ✅
+
+**Context.** With large scans the user needs to control what the list shows. The default should
+be the actionable view, with the ability to also see *every* file examined.
+
+**Decision.**
+
+- **Default filter = Changes** (all pending actions). Categories: Changes /
+  **All (incl. unchanged)** / New / Modified / Deleted / Conflicts / Ignored.
+- **Path/filename search box** composes with the category filter.
+- **The list shows only in-scope files.** Files removed by a global exclude, a mapping exclude,
+  or a non-matching include allowlist are never enumerated, stored, or shown — not even under
+  "All (incl. unchanged)". Excluded directories are pruned during the walk.
+- **"All (incl. unchanged)" lists unchanged in-scope files.** `preview_item` persists **every
+  in-scope file** (including `no_change`), not just actionable rows. This is **disk-backed and
+  paginated / virtual-scrolled**, so memory stays bounded; the cost is scan-time insert volume
+  and a larger *transient* preview table (pruned after the run) that scale with the **in-scope**
+  file count — not total files on disk, since excluded subtrees are pruned. (Chosen over a lean
+  "count only" approach so the "would this sync if it changed?" view always works.)
+
+**Affects:** `data-model.md` (`preview_item` persists all scanned files; `no_change` rows),
+`features.md` §8 (filter set + search) & §10 (scanned-file persistence note),
+`ui-design.md` (Scan Results filters + search box), `phases.md` (Phase 4 filter/search tasks).
+
 ---
 
 ## Resolution Checklist
@@ -692,3 +738,5 @@ All decisions below have been reflected in the main plan docs (`[x]`).
 - [x] R6 — scan is interactive: `preview_item` proposed/chosen action, inline conflict resolution, `files_ignored`, `was_conflict`
 - [x] R7 — frontend stack locked: Svelte + Vite + TanStack Virtual + CSS variables on Wails v2
 - [x] R8 — renamed "pair" → "mapping" everywhere (UI + schema `mapping`/`mapping_id` + spec docs); decisions C1–R7 retain old term as history
+- [x] R9 — iconography: OS app icon (`build/appicon.png`) + in-list status/action icons (Lucide, icon-not-color-alone)
+- [x] R10 — scan filters (default Changes) + path search; `preview_item` persists all **in-scope** files (incl. unchanged) for "All (incl. unchanged)"; excluded files never stored/shown

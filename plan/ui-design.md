@@ -77,13 +77,25 @@ The persistent home view. Always visible behind any open modal.
 
 The editable reconciliation view — the heart of the app. Replaces the main area after a scan completes. The user reviews the proposed changes, overrides individual file actions as needed, then clicks [Sync].
 
-**Filter tabs** — All / Different / New / Deleted / Conflicts. The header shows total change count and total bytes.
+**Filters** — a category filter (default **Changes**) plus a **path/filename search box**; the two compose. Categories: **Changes** (default — all pending actions), **All (incl. unchanged)** (every in-scope file, including unchanged/in-sync), **New**, **Modified**, **Deleted**, **Conflicts**, **Ignored**. The list only ever contains **in-scope** files — anything removed by a global/mapping exclude or a non-matching include is never shown, even here. The header shows the count for the active filter and total bytes.
 
-**Virtual scrolling** — only visible rows are rendered regardless of total file count. The total count is always displayed. Large lists (10 000+ files) stay responsive.
+**Virtual scrolling** — only visible rows are rendered regardless of total file count. The total count is always displayed. Large lists (10 000+ files) stay responsive. (The "All (incl. unchanged)" view is backed by `preview_item` rows for every in-scope file; it is paginated, so memory stays bounded — see data-model / features §10.)
 
 **Per-mapping grouping** — rows are grouped under their `mapping` with a collapsible heading.
 
-**Each row** shows: file path, status badge, and an editable ACTION control. Action options: `-> Dest` (copy to destination), `<- Source` (copy to source), `Delete`, `Ignore` (skip this run only). The catalog's `sync_mode` generates the DEFAULT proposed action for each row; any row may be overridden. Rows whose chosen action deviates from the `sync_mode` default are visually flagged (e.g. a subtle highlight or icon).
+**Icons** — every row carries a **status icon** (what the file is) and the ACTION control shows a **direction/action icon** (what will happen), so the list is scannable at a glance without reading text. Icon meaning is reinforced by color but never conveyed by color alone (colorblind- and theme-safe):
+
+| Status icon | Meaning | Action icon | Meaning |
+| --- | --- | --- | --- |
+| `+` New | exists on one side only | `→` | copy to destination |
+| `±` Modified | differs | `←` | copy to source |
+| `🗑` Deleted | will be removed | `🗑` | delete |
+| `⚠` Conflict | both sides changed | `⊘` | ignore (this run) |
+| `=` Unchanged | identical (shown only under "All (incl. unchanged)") | `?` | decide (unresolved conflict) |
+
+A deviation marker (⚑) flags any row whose chosen action differs from the `sync_mode` default. Icons come from **Lucide** (`lucide-svelte`) — see Technology Stack.
+
+**Each row** shows: a status icon, file path, size, and an editable ACTION control (with its direction/action icon). Action options: `→ Dest` (copy to destination), `← Source` (copy to source), `Delete`, `Ignore` (skip this run only). The catalog's `sync_mode` generates the DEFAULT proposed action for each row; any row may be overridden.
 
 **Conflicts** — when a two-way scan finds that both sides changed since last sync, those rows appear under the Conflicts tab. Their default action is `Decide...` (a prompt state). The user resolves them using the same ACTION control as every other row: pick `-> Dest`, `<- Source`, or `Ignore`. There is no separate conflict-resolution modal; the ACTION control is the resolution mechanism for all rows including conflicts.
 
@@ -99,8 +111,8 @@ The editable reconciliation view — the heart of the app. Replaces the main are
 
   Catalog: Work Docs   Mode: Two-Way
 
-  [ All (14,764) ] [ Different (12,450) ] [ New (312) ] [ Deleted (312) ] [ Conflicts (2) ]
-  Total changes: 14,762   Total bytes: 4.2 GB
+  [ *Changes* ] [ All (incl. unchanged) ] [ New ] [ Modified ] [ Deleted ] [ Conflicts ] [ Ignored ]
+  🔍 [ search path/filename________ ]            Showing 12,762 changes · 4.2 GB
 
   ┌───────────────────────────────────────────────────────────────────────────────┐
   │  [✓]  Status        File Path                      Size    Action             │

@@ -179,12 +179,12 @@ One record per file action taken during a sync run.
 
 ### `preview_item`
 
-Staging table populated by `RunPreview`. Persists the full diff set so that `ExecuteSync` can stream items from the database rather than receiving a large in-memory object, and so the UI can paginate results for virtual scrolling.
+Staging table populated by `RunPreview`. Persists **every in-scope file** — actionable rows *and* unchanged (`no_change`) rows — so that `ExecuteSync` can stream items from the database rather than receiving a large in-memory object, the UI can paginate for virtual scrolling, and the "All (incl. unchanged)" filter (features §8) can list unchanged files. **Only in-scope files are stored**: files removed by a global exclude, a mapping exclude, or a non-matching include allowlist are never enumerated or persisted (excluded directories are pruned during the walk). Because it is disk-backed and read back by pagination, memory stays bounded; insert volume and table size scale with the **in-scope** file count (not total files on disk) and are pruned when the sync completes or a new scan replaces it (R10).
 
 - `preview_id`: opaque identifier for the preview session (e.g. a UUID). All rows for a single preview run share this value; it is passed to `ExecuteSync` to retrieve the planned actions.
 - `mapping_id`: the mapping this diff item belongs to
 - `relative_path`: path relative to the sync root
-- `status`: the diff classification, used for the scan filter tabs — `different` | `new` | `deleted` | `conflict` | `destination_only` | `no_change`
+- `status`: the diff classification, used for the scan filters — `different` | `new` | `deleted` | `conflict` | `destination_only` | `no_change`. Rows with `no_change` carry `chosen_action = ignore` and exist only to support the "All (incl. unchanged)" view.
 - `proposed_action`: the action the engine computed from the mapping's `sync_mode` and comparison — `copy_to_dest` | `copy_to_source` | `delete_dest` | `delete_source` | `ignore` | `decide` (`decide` for an unresolved conflict)
 - `chosen_action`: the action that will actually run — defaults to `proposed_action`, overwritten when the user edits the row or resolves a conflict in the scan results (R6). `ExecuteSync` reads `chosen_action`.
 - `size_bytes`: file size at preview time (used for byte-total estimates in the summary)
