@@ -12,6 +12,7 @@ This folder contains the living plan for the File Synchronizer project. Each doc
 | [data-model.md](data-model.md)     | SQLite schema and data flow                    |
 | [ui-design.md](ui-design.md)       | UI structure and screen flows                  |
 | [phases.md](phases.md)             | Implementation phases and milestones           |
+| [decisions.md](decisions.md) | Architecture decision record — *why* the key design choices were made (historical; main docs are authoritative for *what*) |
 
 ## How to Use This Plan
 
