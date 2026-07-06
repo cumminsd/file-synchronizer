@@ -1,0 +1,162 @@
+package storage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"synchronizer/internal/port"
+)
+
+type LocalDiskAdapter struct {
+}
+
+func NewLocalDiskAdapter() *LocalDiskAdapter {
+	return &LocalDiskAdapter{}
+}
+
+func (a *LocalDiskAdapter) Capabilities() port.CompareCapabilities {
+	return port.CompareCapabilities{
+		ModifiedTime:  true,
+		ContentHash:   true,
+		HashAlgorithm: "sha256",
+	}
+}
+
+// computeHash reads a file and computes its SHA-256 hash.
+// This is typically called on demand rather than during a fast Walk.
+func (a *LocalDiskAdapter) computeHash(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, f); err != nil {
+		return "", err
+	}
+
+	return hex.EncodeToString(hasher.Sum(nil)), nil
+}
+
+func (a *LocalDiskAdapter) Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (<-chan port.Entry, <-chan error) {
+	entries := make(chan port.Entry, 100)
+	errs := make(chan error, 1)
+
+	go func() {
+		defer close(entries)
+		defer close(errs)
+
+		// Convert root to absolute path to ensure clean relative paths
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			errs <- fmt.Errorf("failed to get absolute path for root %s: %w", root, err)
+			return
+		}
+
+		err = filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				// If we can't access a file/dir, we just skip it or log it.
+				// Returning err will stop the entire walk. Let's return nil to continue,
+				// but perhaps we should yield it as a skipped file error.
+				return nil
+			}
+
+			// Check context cancellation
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
+
+			if path == absRoot {
+				return nil
+			}
+
+			relPath, err := filepath.Rel(absRoot, path)
+			if err != nil {
+				return nil
+			}
+			
+			// Normalize to forward slashes for internal consistency
+			relPath = filepath.ToSlash(relPath)
+
+			if d.IsDir() {
+				if shouldDescend != nil && !shouldDescend(relPath) {
+					return fs.SkipDir
+				}
+				// We generally don't yield directory entries in a file syncer, 
+				// but the interface allows it. We'll skip directories for now.
+				return nil
+			}
+
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+
+			entry := port.Entry{
+				RelativePath: relPath,
+				IsDir:        false,
+				Size:         info.Size(),
+				LastModified: info.ModTime(),
+			}
+
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case entries <- entry:
+			}
+
+			return nil
+		})
+
+		if err != nil {
+			errs <- err
+		}
+	}()
+
+	return entries, errs
+}
+
+func (a *LocalDiskAdapter) Stat(ctx context.Context, path string) (port.Entry, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return port.Entry{}, err
+	}
+
+	entry := port.Entry{
+		RelativePath: filepath.Base(path), // Stat usually expects absolute path, relative path is just base
+		IsDir:        info.IsDir(),
+		Size:         info.Size(),
+		LastModified: info.ModTime(),
+	}
+
+	// We don't automatically compute hash on Stat to keep it fast.
+	// The sync engine can compute hashes using OpenReader if needed.
+	return entry, nil
+}
+
+func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.ReadCloser, error) {
+	return os.Open(path)
+}
+
+func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
+	// Ensure the parent directory exists before opening writer
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+	
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+}
+
+func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {
+	return os.Remove(path)
+}

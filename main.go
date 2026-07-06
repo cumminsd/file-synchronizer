@@ -78,8 +78,9 @@ func main() {
 	// 3. Initialize Adapters
 	// secretStore := secret.NewKeyringStore()
 	statePort := sqlite.NewStateAdapter(db)
-	// logPort := sqlite.NewLogAdapter(db)
+	logPort := sqlite.NewLogAdapter(db)
 	_ = secret.NewKeyringStore()
+	_ = logPort
 
 	// 4. Initialize Core engines and CatalogManager...
 
