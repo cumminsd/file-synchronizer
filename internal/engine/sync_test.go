@@ -1,0 +1,279 @@
+package engine_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"testing"
+	"time"
+
+	"synchronizer/internal/engine"
+	"synchronizer/internal/port"
+)
+
+// MockStorage is an in-memory implementation of port.StoragePort for testing
+type MockStorage struct {
+	Files   map[string]port.Entry
+	Content map[string][]byte
+}
+
+func NewMockStorage() *MockStorage {
+	return &MockStorage{
+		Files:   make(map[string]port.Entry),
+		Content: make(map[string][]byte),
+	}
+}
+
+func (m *MockStorage) Capabilities() port.CompareCapabilities {
+	return port.CompareCapabilities{ModifiedTime: true, ContentHash: false}
+}
+
+func (m *MockStorage) Walk(ctx context.Context, root string, shouldDescend func(string) bool) (<-chan port.Entry, <-chan error) {
+	entries := make(chan port.Entry, len(m.Files))
+	errs := make(chan error, 1)
+	
+	go func() {
+		defer close(entries)
+		defer close(errs)
+		for _, e := range m.Files {
+			entries <- e
+		}
+	}()
+	return entries, errs
+}
+
+func (m *MockStorage) Stat(ctx context.Context, path string) (port.Entry, error) {
+	if e, ok := m.Files[path]; ok {
+		return e, nil
+	}
+	return port.Entry{}, os.ErrNotExist
+}
+
+type mockReadCloser struct {
+	io.Reader
+}
+
+func (m *mockReadCloser) Close() error { return nil }
+
+func (m *MockStorage) OpenReader(ctx context.Context, path string) (io.ReadCloser, error) {
+	content, ok := m.Content[path]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return &mockReadCloser{bytes.NewReader(content)}, nil
+}
+
+type mockWriteCloser struct {
+	path    string
+	storage *MockStorage
+	buffer  *bytes.Buffer
+}
+
+func (m *mockWriteCloser) Write(p []byte) (n int, err error) {
+	return m.buffer.Write(p)
+}
+
+func (m *mockWriteCloser) Close() error {
+	m.storage.Content[m.path] = m.buffer.Bytes()
+	m.storage.Files[m.path] = port.Entry{
+		RelativePath: m.path,
+		Size:         int64(m.buffer.Len()),
+		LastModified: time.Now(),
+	}
+	return nil
+}
+
+func (m *MockStorage) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
+	return &mockWriteCloser{
+		path:    path,
+		storage: m,
+		buffer:  new(bytes.Buffer),
+	}, nil
+}
+
+func (m *MockStorage) DeleteFile(ctx context.Context, path string) error {
+	delete(m.Files, path)
+	delete(m.Content, path)
+	return nil
+}
+
+func TestSyncEngine_ScanNewFile(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	now := time.Now()
+	
+	// Setup: Source has one file, Dest is empty
+	source.Files["new_file.txt"] = port.Entry{
+		RelativePath: "new_file.txt",
+		Size:         100,
+		LastModified: now,
+	}
+	
+	engine := engine.NewSyncEngine()
+	
+	// Execute Scan
+	preview, err := engine.Scan(context.Background(), source, dest, port.Mapping{
+		ID: 1,
+		ComparisonStrategy: "size_and_date",
+	})
+	
+	if err != nil {
+		t.Fatalf("Scan failed: %v", err)
+	}
+	
+	// Verify
+	if len(preview) != 1 {
+		t.Fatalf("expected 1 preview item, got %d", len(preview))
+	}
+	
+	item := preview[0]
+	if item.RelativePath != "new_file.txt" {
+		t.Errorf("expected relative path new_file.txt, got %s", item.RelativePath)
+	}
+	if item.Status != "new" {
+		t.Errorf("expected status 'new', got %s", item.Status)
+	}
+	if item.ProposedAction != "copy_to_dest" {
+		t.Errorf("expected action 'copy_to_dest', got %s", item.ProposedAction)
+	}
+}
+
+func TestSyncEngine_ScanModifiedFile(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	oldTime := time.Now().Add(-2 * time.Hour)
+	newTime := time.Now()
+	
+	// Setup: File exists on both sides, but source is newer and larger
+	source.Files["doc.txt"] = port.Entry{
+		RelativePath: "doc.txt",
+		Size:         200,
+		LastModified: newTime,
+	}
+	
+	dest.Files["doc.txt"] = port.Entry{
+		RelativePath: "doc.txt",
+		Size:         100,
+		LastModified: oldTime,
+	}
+	
+	e := engine.NewSyncEngine()
+	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
+		ComparisonStrategy: "size_and_date",
+	})
+	
+	if len(preview) != 1 {
+		t.Fatalf("expected 1 preview item, got %d", len(preview))
+	}
+	if preview[0].Status != "different" {
+		t.Errorf("expected status 'different', got %s", preview[0].Status)
+	}
+	if preview[0].ProposedAction != "copy_to_dest" {
+		t.Errorf("expected action 'copy_to_dest', got %s", preview[0].ProposedAction)
+	}
+}
+
+func TestSyncEngine_ScanDeletedFile(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	now := time.Now()
+	
+	// Setup: File missing in source, exists in dest
+	dest.Files["old_file.txt"] = port.Entry{
+		RelativePath: "old_file.txt",
+		Size:         100,
+		LastModified: now,
+	}
+	
+	e := engine.NewSyncEngine()
+	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{})
+	
+	if len(preview) != 1 {
+		t.Fatalf("expected 1 preview item, got %d", len(preview))
+	}
+	if preview[0].Status != "deleted" {
+		t.Errorf("expected status 'deleted', got %s", preview[0].Status)
+	}
+	if preview[0].ProposedAction != "delete_dest" {
+		t.Errorf("expected action 'delete_dest', got %s", preview[0].ProposedAction)
+	}
+}
+
+func TestSyncEngine_ScanUnchangedFile(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	now := time.Now()
+	
+	// Setup: File identical on both sides
+	entry := port.Entry{
+		RelativePath: "same.txt",
+		Size:         500,
+		LastModified: now,
+	}
+	
+	source.Files["same.txt"] = entry
+	dest.Files["same.txt"] = entry
+	
+	e := engine.NewSyncEngine()
+	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
+		ComparisonStrategy: "size_and_date",
+	})
+	
+	// Unchanged files should not generate preview items
+	if len(preview) != 0 {
+		t.Fatalf("expected 0 preview items, got %d", len(preview))
+	}
+}
+
+func TestSyncEngine_ExecuteCopyAndDeletes(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	// Setup Source
+	source.Content["new_file.txt"] = []byte("hello world")
+	source.Files["new_file.txt"] = port.Entry{
+		RelativePath: "new_file.txt",
+		Size:         11,
+		LastModified: time.Now(),
+	}
+	
+	// Setup Dest
+	dest.Content["old_file.txt"] = []byte("goodbye")
+	dest.Files["old_file.txt"] = port.Entry{
+		RelativePath: "old_file.txt",
+		Size:         7,
+		LastModified: time.Now(),
+	}
+	
+	items := []port.PreviewItem{
+		{
+			RelativePath: "new_file.txt",
+			ChosenAction: "copy_to_dest",
+		},
+		{
+			RelativePath: "old_file.txt",
+			ChosenAction: "delete_dest",
+		},
+	}
+	
+	e := engine.NewSyncEngine()
+	err := e.Execute(context.Background(), source, dest, items)
+	if err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+	
+	// Verify copy to dest
+	if string(dest.Content["new_file.txt"]) != "hello world" {
+		t.Errorf("expected 'hello world' in dest, got %q", string(dest.Content["new_file.txt"]))
+	}
+	
+	// Verify delete from dest
+	if _, exists := dest.Files["old_file.txt"]; exists {
+		t.Errorf("expected old_file.txt to be deleted from dest")
+	}
+}
