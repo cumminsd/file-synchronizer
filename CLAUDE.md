@@ -55,16 +55,15 @@ Follows standard Go project layout. All application code lives under `internal/`
 ├── go.mod
 ├── go.sum
 ├── wails.json                   # Wails build config — set "main": "./cmd/synchronizer"
+├── Taskfile.yml                 # Task runner configuration (replaces Make)
 ├── internal/
-│   ├── catalog/                 # Catalog management (CatalogManager)
-│   ├── sync/                    # SyncEngine, CompareEngine, FilterEngine, ConflictDetector
-│   ├── port/                    # Interface definitions (StoragePort, StatePort, LogPort)
+│   ├── catalog/                 # Catalog management
+│   ├── engine/                  # Core logic (SyncEngine)
+│   ├── port/                    # Interface definitions (StoragePort, StatePort, LogPort, SecretPort)
 │   └── adapter/
-│       ├── local/               # Local / external / network filesystem adapter
-│       ├── s3/                  # AWS S3 adapter
-│       ├── gdrive/              # Google Drive adapter
-│       ├── dropbox/             # Dropbox adapter
-│       └── sqlite/              # SQLite state and log adapters
+│       ├── storage/             # Storage adapters (LocalDiskAdapter)
+│       ├── sqlite/              # SQLite state and log adapters
+│       └── secret/              # Keyring secret storage (KeyringStore)
 ├── web/                         # Wails frontend (Svelte + Vite)
 ├── plan/                        # Project plan documents
 └── CLAUDE.md
@@ -74,6 +73,9 @@ Follows standard Go project layout. All application code lives under `internal/`
 
 - Every change ships with tests: **unit**, **integration**, or **performance** (see [`plan/testing.md`](plan/testing.md))
 - Unit tests use injected fakes for all ports
+- Backend tests run with `task test:backend` (mocking DBs in memory, temp dirs for local storage)
+- Frontend tests use Vitest and Svelte Testing Library (`task test:ui`)
+- All tests combined via `task test`
 - Integration tests for `SyncEngine` use real temp directories (no mocking the filesystem)
 - Cloud adapter tests use mocked SDK clients
 - Performance tests (benchmarks + large-fixture tests) validate the large-scale goals; build-tagged and run outside PR CI
