@@ -1,0 +1,83 @@
+package port
+
+import "time"
+
+type Catalog struct {
+	ID              int64
+	Name            string
+	Description     string
+	SyncMode        string
+	CaseSensitivity string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type Mapping struct {
+	ID                 int64
+	CatalogID          int64
+	SourceType         string
+	SourcePath         string
+	DestinationType    string
+	DestinationPath    string
+	ComparisonStrategy string
+}
+
+type FilterRule struct {
+	ID          int64
+	MappingID   *int64
+	Mode        string
+	Pattern     string
+	Kind        string
+	Description string
+	Enabled     bool
+	SortOrder   int
+}
+
+type FileState struct {
+	MappingID    int64
+	Side         string
+	RelativePath string
+	SizeBytes    int64
+	LastModified time.Time
+	Checksum     *string
+	SyncedAt     time.Time
+}
+
+type PreviewItem struct {
+	PreviewID           string
+	MappingID           int64
+	RelativePath        string
+	Status              string
+	ProposedAction      string
+	ChosenAction        string
+	SizeBytes           int64
+	SourceModified      *time.Time
+	DestinationModified *time.Time
+	Detail              string
+}
+
+type StatePort interface {
+	// Catalog management
+	CreateCatalog(c Catalog) (int64, error)
+	GetCatalog(id int64) (*Catalog, error)
+	UpdateCatalog(c Catalog) error
+	ListCatalogs() ([]Catalog, error)
+
+	// Mapping management
+	CreateMapping(m Mapping) (int64, error)
+	GetMappingsForCatalog(catalogID int64) ([]Mapping, error)
+
+	// Filter management
+	GetGlobalExcludes() ([]FilterRule, error)
+	GetFiltersForMapping(mappingID int64) ([]FilterRule, error)
+
+	// File State management
+	GetFileState(mappingID int64, side string, relativePath string) (*FileState, error)
+	SaveFileState(state FileState) error
+	DeleteFileState(mappingID int64, side string, relativePath string) error
+
+	// Preview management
+	SavePreviewItems(items []PreviewItem) error
+	GetPreviewItems(previewID string, offset, limit int) ([]PreviewItem, error)
+	DeletePreview(previewID string) error
+}

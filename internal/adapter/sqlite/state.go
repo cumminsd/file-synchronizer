@@ -1,0 +1,265 @@
+package sqlite
+
+import (
+	"database/sql"
+	"time"
+
+	"synchronizer/internal/port"
+)
+
+type StateAdapter struct {
+	db *sql.DB
+}
+
+func NewStateAdapter(db *sql.DB) *StateAdapter {
+	return &StateAdapter{db: db}
+}
+
+// -- Catalog Management --
+
+func (a *StateAdapter) CreateCatalog(c port.Catalog) (int64, error) {
+	query := `INSERT INTO catalog (name, description, sync_mode, case_sensitivity) 
+	          VALUES (?, ?, ?, ?)`
+	res, err := a.db.Exec(query, c.Name, c.Description, c.SyncMode, c.CaseSensitivity)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (a *StateAdapter) GetCatalog(id int64) (*port.Catalog, error) {
+	query := `SELECT id, name, description, sync_mode, case_sensitivity, created_at, updated_at 
+	          FROM catalog WHERE id = ?`
+	row := a.db.QueryRow(query, id)
+	
+	var c port.Catalog
+	var created, updated string
+	err := row.Scan(&c.ID, &c.Name, &c.Description, &c.SyncMode, &c.CaseSensitivity, &created, &updated)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	c.CreatedAt, _ = time.Parse(time.RFC3339, created)
+	c.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
+	return &c, nil
+}
+
+func (a *StateAdapter) UpdateCatalog(c port.Catalog) error {
+	query := `UPDATE catalog 
+	          SET name = ?, description = ?, sync_mode = ?, case_sensitivity = ?, updated_at = CURRENT_TIMESTAMP 
+	          WHERE id = ?`
+	_, err := a.db.Exec(query, c.Name, c.Description, c.SyncMode, c.CaseSensitivity, c.ID)
+	return err
+}
+
+func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
+	query := `SELECT id, name, description, sync_mode, case_sensitivity, created_at, updated_at 
+	          FROM catalog ORDER BY created_at DESC`
+	rows, err := a.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var catalogs []port.Catalog
+	for rows.Next() {
+		var c port.Catalog
+		var created, updated string
+		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.SyncMode, &c.CaseSensitivity, &created, &updated); err != nil {
+			return nil, err
+		}
+		c.CreatedAt, _ = time.Parse(time.RFC3339, created)
+		c.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
+		catalogs = append(catalogs, c)
+	}
+	return catalogs, nil
+}
+
+// -- Mapping Management --
+
+func (a *StateAdapter) CreateMapping(m port.Mapping) (int64, error) {
+	query := `INSERT INTO mapping (catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy) 
+	          VALUES (?, ?, ?, ?, ?, ?)`
+	res, err := a.db.Exec(query, m.CatalogID, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, error) {
+	query := `SELECT id, catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy 
+	          FROM mapping WHERE catalog_id = ?`
+	rows, err := a.db.Query(query, catalogID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var mappings []port.Mapping
+	for rows.Next() {
+		var m port.Mapping
+		if err := rows.Scan(&m.ID, &m.CatalogID, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy); err != nil {
+			return nil, err
+		}
+		mappings = append(mappings, m)
+	}
+	return mappings, nil
+}
+
+// -- Filter Management --
+
+func (a *StateAdapter) GetGlobalExcludes() ([]port.FilterRule, error) {
+	query := `SELECT id, mapping_id, mode, pattern, kind, description, enabled, sort_order 
+	          FROM filter_rule WHERE mapping_id IS NULL ORDER BY sort_order ASC`
+	return a.queryFilters(query)
+}
+
+func (a *StateAdapter) GetFiltersForMapping(mappingID int64) ([]port.FilterRule, error) {
+	query := `SELECT id, mapping_id, mode, pattern, kind, description, enabled, sort_order 
+	          FROM filter_rule WHERE mapping_id = ? ORDER BY sort_order ASC`
+	return a.queryFilters(query, mappingID)
+}
+
+func (a *StateAdapter) queryFilters(query string, args ...interface{}) ([]port.FilterRule, error) {
+	rows, err := a.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var filters []port.FilterRule
+	for rows.Next() {
+		var f port.FilterRule
+		if err := rows.Scan(&f.ID, &f.MappingID, &f.Mode, &f.Pattern, &f.Kind, &f.Description, &f.Enabled, &f.SortOrder); err != nil {
+			return nil, err
+		}
+		filters = append(filters, f)
+	}
+	return filters, nil
+}
+
+// -- File State Management --
+
+func (a *StateAdapter) GetFileState(mappingID int64, side string, relativePath string) (*port.FileState, error) {
+	query := `SELECT mapping_id, side, relative_path, size_bytes, last_modified, checksum, synced_at 
+	          FROM file_state WHERE mapping_id = ? AND side = ? AND relative_path = ?`
+	row := a.db.QueryRow(query, mappingID, side, relativePath)
+
+	var s port.FileState
+	var modified, synced string
+	err := row.Scan(&s.MappingID, &s.Side, &s.RelativePath, &s.SizeBytes, &modified, &s.Checksum, &synced)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	s.LastModified, _ = time.Parse(time.RFC3339, modified)
+	s.SyncedAt, _ = time.Parse(time.RFC3339, synced)
+	return &s, nil
+}
+
+func (a *StateAdapter) SaveFileState(state port.FileState) error {
+	query := `INSERT INTO file_state (mapping_id, side, relative_path, size_bytes, last_modified, checksum, synced_at) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?)
+	          ON CONFLICT(mapping_id, side, relative_path) DO UPDATE SET 
+	          size_bytes=excluded.size_bytes, 
+	          last_modified=excluded.last_modified, 
+	          checksum=excluded.checksum, 
+	          synced_at=excluded.synced_at`
+	
+	modTime := state.LastModified.Format(time.RFC3339)
+	syncTime := state.SyncedAt.Format(time.RFC3339)
+	
+	_, err := a.db.Exec(query, state.MappingID, state.Side, state.RelativePath, state.SizeBytes, modTime, state.Checksum, syncTime)
+	return err
+}
+
+func (a *StateAdapter) DeleteFileState(mappingID int64, side string, relativePath string) error {
+	query := `DELETE FROM file_state WHERE mapping_id = ? AND side = ? AND relative_path = ?`
+	_, err := a.db.Exec(query, mappingID, side, relativePath)
+	return err
+}
+
+// -- Preview Management --
+
+func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	
+	query := `INSERT INTO preview_item (preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	stmt, err := tx.Prepare(query)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	defer stmt.Close()
+	
+	for _, item := range items {
+		var srcMod, dstMod *string
+		if item.SourceModified != nil {
+			s := item.SourceModified.Format(time.RFC3339)
+			srcMod = &s
+		}
+		if item.DestinationModified != nil {
+			s := item.DestinationModified.Format(time.RFC3339)
+			dstMod = &s
+		}
+		
+		_, err = stmt.Exec(item.PreviewID, item.MappingID, item.RelativePath, item.Status, item.ProposedAction, item.ChosenAction, item.SizeBytes, srcMod, dstMod, item.Detail)
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	
+	return tx.Commit()
+}
+
+func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
+	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail 
+	          FROM preview_item WHERE preview_id = ? 
+	          ORDER BY relative_path ASC LIMIT ? OFFSET ?`
+	rows, err := a.db.Query(query, previewID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []port.PreviewItem
+	for rows.Next() {
+		var p port.PreviewItem
+		var srcMod, dstMod *string
+		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
+			return nil, err
+		}
+		if srcMod != nil {
+			t, _ := time.Parse(time.RFC3339, *srcMod)
+			p.SourceModified = &t
+		}
+		if dstMod != nil {
+			t, _ := time.Parse(time.RFC3339, *dstMod)
+			p.DestinationModified = &t
+		}
+		items = append(items, p)
+	}
+	return items, nil
+}
+
+func (a *StateAdapter) DeletePreview(previewID string) error {
+	query := `DELETE FROM preview_item WHERE preview_id = ?`
+	_, err := a.db.Exec(query, previewID)
+	return err
+}

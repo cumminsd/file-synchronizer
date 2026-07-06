@@ -1,0 +1,107 @@
+package main
+
+import (
+	"embed"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"synchronizer/internal/adapter/secret"
+	"synchronizer/internal/adapter/sqlite"
+)
+
+//go:embed all:web/dist
+var assets embed.FS
+
+func getAppDataDir() (string, error) {
+	var appData string
+	switch runtime.GOOS {
+	case "windows":
+		appData = os.Getenv("APPDATA")
+		if appData == "" {
+			return "", fmt.Errorf("APPDATA is not set")
+		}
+	case "darwin":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		appData = filepath.Join(home, "Library", "Application Support")
+	default:
+		appData = os.Getenv("XDG_DATA_HOME")
+		if appData == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", err
+			}
+			appData = filepath.Join(home, ".local", "share")
+		}
+	}
+
+	dir := filepath.Join(appData, "file-synchronizer")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func main() {
+	// 1. Resolve configuration paths
+	appDataDir, err := getAppDataDir()
+	if err != nil {
+		log.Fatalf("Fatal Config Error: could not resolve application data directory: %v", err)
+	}
+
+	dbPath := filepath.Join(appDataDir, "app.db")
+	logPath := filepath.Join(appDataDir, "app.log")
+
+	// TODO: set up rotating file logger at logPath
+	_ = logPath
+
+	// 2. Open DB and run migrations
+	db, err := sqlite.Open(dbPath)
+	if err != nil {
+		log.Fatalf("Fatal Startup Error: failed to open database at %s: %v", dbPath, err)
+	}
+	defer db.Close()
+
+	if err := sqlite.Migrate(db); err != nil {
+		log.Fatalf("Fatal Startup Error: database migration failed: %v", err)
+	}
+	log.Printf("Successfully migrated database at %s", dbPath)
+
+	// 3. Initialize Adapters
+	// secretStore := secret.NewKeyringStore()
+	statePort := sqlite.NewStateAdapter(db)
+	// logPort := sqlite.NewLogAdapter(db)
+	_ = secret.NewKeyringStore()
+
+	// 4. Initialize Core engines and CatalogManager...
+
+	// Create an instance of the app structure (Wails backend bridge)
+	app := NewApp(statePort)
+
+	// Create application with options
+	err = wails.Run(&options.App{
+		Title:  "File Synchronizer",
+		Width:  1024,
+		Height: 768,
+		AssetServer: &assetserver.Options{
+			Assets: assets,
+		},
+		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		OnStartup:        app.startup,
+		Bind: []interface{}{
+			app,
+		},
+	})
+
+	if err != nil {
+		log.Fatal("Wails Error:", err)
+	}
+}

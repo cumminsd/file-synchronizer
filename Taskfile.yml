@@ -1,0 +1,46 @@
+version: '3'
+
+vars:
+  BINARY_NAME: synchronizer
+
+tasks:
+  default:
+    desc: Lists all available tasks
+    cmds:
+      - task --list
+
+  dev:ui:
+    desc: Start the Vite dev server for browser-only UI prototyping
+    dir: web
+    cmds:
+      - npm run dev
+
+  dev:desktop:
+    desc: Start the Wails native development server (requires GUI environment)
+    cmds:
+      - wails dev -skipbindings
+
+  build:
+    desc: Build the production desktop binary using Wails
+    cmds:
+      - wails build -skipbindings
+
+  build:backend:
+    desc: Build just the Go backend binary without the Wails GUI packaging
+    cmds:
+      - go build -o build/bin/{{.BINARY_NAME}}-backend .
+
+  test:
+    desc: Run unit tests with race detector
+    cmds:
+      - go test -race -v ./...
+
+  lint:
+    desc: Run Go linters (requires golangci-lint)
+    cmds:
+      - golangci-lint run
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - rm -rf build/bin/*
