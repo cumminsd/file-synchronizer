@@ -190,7 +190,7 @@ Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (
 2. Otherwise (mismatched or absent algorithms) → read content from both sides and compute SHA-256. For a cloud side this means a download. This is the accepted cost of certainty when the user chose checksum mode.
 3. Short-circuit: if sizes already differ, the files differ — no hashing is performed.
 
-The `size_and_date` strategy uses capability negotiation and never triggers a download. Comparison strategy is set **per mapping**. At catalog-save time, each mapping's chosen strategy is validated against that mapping's two endpoints. For a `size_and_date` mapping on S3 — where `LastModified` is upload time, not original mtime — the editor surfaces this explicitly: the mapping compares by **size only** (the unreliable date half is dropped, not silently trusted) or the user switches it to `checksum`.
+The `size_and_date` strategy uses capability negotiation and never triggers a download. Comparison strategy is set **per mapping**. At catalog-save time, each mapping's chosen strategy is validated against that mapping's two endpoints. For a `size_and_date` mapping on a cloud object store — where the modified time might reflect upload time rather than original modification time — the editor surfaces this explicitly: the mapping compares by **size only** (the unreliable date half is dropped, not silently trusted) or the user switches it to `checksum`.
 
 **Traversal and filtering (S6).** Filters are scoped per mapping, so the engine builds predicates **once per mapping**. At the start of each mapping the `FilterEngine` loads the relevant `filter_rule` rows in one query — the global rules (`mapping_id IS NULL`) plus that mapping's own rows — and builds:
 
@@ -200,7 +200,7 @@ The `size_and_date` strategy uses capability negotiation and never triggers a do
 
 It supplies a `ShouldDescend(relDir string) bool` predicate to `Walk`. The predicate is built from the two prunable sets; pruning logic lives in the `FilterEngine` while each adapter executes the skip in the way natural to it (local: `filepath.SkipDir`; cloud: don't list the prefix). `CompareEngine` and `FilterEngine` both honor `catalog.case_sensitivity` (`sensitive` | `insensitive`); set lookups use case-folded keys when `insensitive`.
 
-**Cloud path identity (M4).** Cloud adapters store the provider's stable identifier (Google Drive folder ID, S3 bucket+prefix, Dropbox path) internally and map it to `relative_path` for all engine interactions. S3 listing is **eventually consistent** — the engine must not assume read-after-write for listings; re-list rather than cache aggressively.
+**Cloud path identity (M4).** Cloud adapters store the provider's stable identifier (e.g., a folder ID or bucket prefix) internally and map it to `relative_path` for all engine interactions. Cloud object store listing can be **eventually consistent** — the engine must not assume read-after-write for listings; re-list rather than cache aggressively.
 
 ---
 
@@ -234,7 +234,7 @@ sequenceDiagram
     SecretStore-->>SyncEngine: secret (injected into adapter)
 ```
 
-**OAuth flow (GDrive, Dropbox).** The authorization-code flow runs inside the app: the user completes the browser consent screen, the app receives the authorization code, exchanges it for access + refresh tokens, and stores the **refresh token** in the OS keychain under `credential_ref`. At sync time the adapter loads the refresh token and obtains a short-lived access token; on expiry the adapter refreshes automatically. Persistent refresh failures surface as an explicit re-authorization prompt in the UI — never a silent degradation.
+**OAuth flow.** The authorization-code flow runs inside the app: the user completes the browser consent screen, the app receives the authorization code, exchanges it for access + refresh tokens, and stores the **refresh token** in the OS keychain under `credential_ref`. At sync time the adapter loads the refresh token and obtains a short-lived access token; on expiry the adapter refreshes automatically. Persistent refresh failures surface as an explicit re-authorization prompt in the UI — never a silent degradation.
 
 **`SecretStore` is a port** so the OS keychain is injected at the composition root. Tests supply a fake in-memory implementation without any OS interaction.
 

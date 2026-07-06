@@ -49,27 +49,38 @@ The persistent home view. Always visible behind any open modal.
 
 **Main area** — starts in a Ready state with a [Scan] button. After a successful scan, it shows the editable change list (see Section 2).
 
-```html
-<!--
-  Layout sketch (not production code)
-
-  ┌──────────────────────────────────────────────────────────────────────────┐
-  │  [Work Docs ▾]  [Edit Catalog]  [Settings]  [History]  [+ New Catalog]  ☀│
-  ├────────────────────────┬─────────────────────────────────────────────────┤
-  │  MAPPINGS                 │                                                  │
-  │                        │                                                  │
-  │  [✓] /Users/me/Docs    │      Ready to sync — 2 mappings selected           │
-  │       → /Vol/Backup    │                                                  │
-  │       Size & Date  ✏   │               [  Scan  ]                        │
-  │                        │                                                  │
-  │  [✓] /Users/me/Photos  │                                                  │
-  │       → /Vol/Photos    │                                                  │
-  │       Checksum  ✏      │                                                  │
-  │                        │                                                  │
-  │  [+ Add Mapping]          │                                                  │
-  └────────────────────────┴─────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif;">
+  <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding-bottom: 8px; margin-bottom: 16px;">
+    <div>
+      <select><option>Work Docs</option></select>
+      <button>Edit Catalog</button>
+      <button>Settings</button>
+      <button>History</button>
+      <button>+ New Catalog</button>
+    </div>
+    <button>Toggle Theme</button>
+  </div>
+  <div style="display: flex; gap: 16px;">
+    <div style="width: 30%; border-right: 1px solid #eee; padding-right: 16px;">
+      <h3 style="margin-top: 0;">MAPPINGS</h3>
+      <div style="margin-bottom: 16px;">
+        <div><input type="checkbox" checked> <strong>/Users/me/Docs</strong></div>
+        <div style="padding-left: 20px; color: #666;">→ /Vol/Backup</div>
+        <div style="padding-left: 20px; color: #666; font-size: 0.9em;">Size & Date <button>Edit</button></div>
+      </div>
+      <div style="margin-bottom: 16px;">
+        <div><input type="checkbox" checked> <strong>/Users/me/Photos</strong></div>
+        <div style="padding-left: 20px; color: #666;">→ storage://photos</div>
+        <div style="padding-left: 20px; color: #666; font-size: 0.9em;">Checksum <button>Edit</button></div>
+      </div>
+      <button>+ Add Mapping</button>
+    </div>
+    <div style="width: 70%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+      <p>Ready to sync — 2 mappings selected</p>
+      <button style="padding: 8px 16px; font-size: 1.1em;">Scan</button>
+    </div>
+  </div>
+</div>
 
 ---
 
@@ -105,41 +116,75 @@ A deviation marker (⚑) flags any row whose chosen action differs from the `syn
 
 **[Sync] button** — executes the chosen actions. If the run would delete more than the configured threshold (default 25%) of a destination's in-scope files, the Deletion-safety confirm modal appears first.
 
-```html
-<!--
-  Layout sketch (not production code)
-
-  Catalog: Work Docs   Mode: Two-Way
-
-  [ *Changes* ] [ All (incl. unchanged) ] [ New ] [ Modified ] [ Deleted ] [ Conflicts ] [ Ignored ]
-  🔍 [ search path/filename________ ]            Showing 12,762 changes · 4.2 GB
-
-  ┌───────────────────────────────────────────────────────────────────────────────┐
-  │  [✓]  Status        File Path                      Size    Action             │
-  ├───────────────────────────────────────────────────────────────────────────────┤
-  │  ▼ Mapping 1: /Users/me/Docs → /Vol/Backup/Docs  (Size & Date)                  │
-  ├───────────────────────────────────────────────────────────────────────────────┤
-  │  [ ]  ↔ Different   docs/report.docx                1.2MB  [-> Dest     ▾]   │
-  │  [ ]  + New         docs/notes.txt                  4KB    [-> Dest     ▾]   │
-  │  [ ]  - Deleted     docs/old-draft.docx             800KB  [Delete      ▾] ⚑ │
-  │  [ ]  ⚠ Conflict    docs/budget.xlsx                200KB  [Decide...   ▾]   │
-  │  ...  (virtual scroll — rows rendered on demand)                              │
-  ├───────────────────────────────────────────────────────────────────────────────┤
-  │  ▼ Mapping 2: /Users/me/Photos → /Vol/Photos  (Checksum)                        │
-  ├───────────────────────────────────────────────────────────────────────────────┤
-  │  [ ]  + New         2026/IMG_4201.jpg               3.8MB  [-> Dest     ▾]   │
-  │  ...                                                                          │
-  └───────────────────────────────────────────────────────────────────────────────┘
-
-  ⚑ = action deviates from sync_mode default
-
-  ── When rows are selected ──────────────────────────────────────────────────────
-  │  3 rows selected   Apply to all:  [-> Dest ▾]   [Apply]   [Deselect]         │
-  ────────────────────────────────────────────────────────────────────────────────
-
-                                                    [Cancel Scan]    [Sync]
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif;">
+  <div style="display: flex; justify-content: space-between; margin-bottom: 16px;">
+    <div><strong>Catalog:</strong> Work Docs &nbsp;&nbsp; <strong>Mode:</strong> Two-Way</div>
+  </div>
+  <div style="display: flex; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid #eee; padding-bottom: 8px;">
+    <button style="font-weight: bold;">Changes</button>
+    <button>All (incl. unchanged)</button>
+    <button>New</button>
+    <button>Modified</button>
+    <button>Deleted</button>
+    <button>Conflicts</button>
+    <button>Ignored</button>
+  </div>
+  <div style="display: flex; justify-content: space-between; margin-bottom: 16px;">
+    <input type="text" placeholder="search path/filename..." style="width: 300px;">
+    <span>Showing 12,762 changes · 4.2 GB</span>
+  </div>
+  <table style="width: 100%; border-collapse: collapse; text-align: left;">
+    <tr style="border-bottom: 2px solid #ccc;">
+      <th><input type="checkbox"></th>
+      <th>Status</th>
+      <th>File Path</th>
+      <th>Size</th>
+      <th>Action</th>
+    </tr>
+    <tr style="background: #f9f9f9;"><td colspan="5"><strong>▼ Mapping 1:</strong> /Users/me/Docs → /Vol/Backup/Docs (Size & Date)</td></tr>
+    <tr>
+      <td><input type="checkbox"></td>
+      <td>↔ Different</td>
+      <td>docs/report.docx</td>
+      <td>1.2MB</td>
+      <td><select><option>-&gt; Dest</option></select></td>
+    </tr>
+    <tr>
+      <td><input type="checkbox"></td>
+      <td>+ New</td>
+      <td>docs/notes.txt</td>
+      <td>4KB</td>
+      <td><select><option>-&gt; Dest</option></select></td>
+    </tr>
+    <tr>
+      <td><input type="checkbox"></td>
+      <td>- Deleted</td>
+      <td>docs/old-draft.docx</td>
+      <td>800KB</td>
+      <td><select><option>Delete</option></select> ⚑</td>
+    </tr>
+    <tr>
+      <td><input type="checkbox"></td>
+      <td>⚠ Conflict</td>
+      <td>docs/budget.xlsx</td>
+      <td>200KB</td>
+      <td><select><option>Decide...</option></select></td>
+    </tr>
+    <tr style="background: #f9f9f9;"><td colspan="5"><strong>▼ Mapping 2:</strong> /Users/me/Photos → storage://photos (Checksum)</td></tr>
+    <tr>
+      <td><input type="checkbox"></td>
+      <td>+ New</td>
+      <td>2026/IMG_4201.jpg</td>
+      <td>3.8MB</td>
+      <td><select><option>-&gt; Dest</option></select></td>
+    </tr>
+  </table>
+  <div style="margin-top: 8px; font-size: 0.9em; color: #666;">⚑ = action deviates from sync_mode default</div>
+  <div style="margin-top: 16px; background: #eef; padding: 12px; display: flex; justify-content: space-between; align-items: center;">
+    <div><strong>3 rows selected</strong> &nbsp;&nbsp; Apply to all: <select><option>-&gt; Dest</option></select> <button>Apply</button> <button>Deselect</button></div>
+    <div><button>Cancel Scan</button> <button style="font-weight: bold;">Sync</button></div>
+  </div>
+</div>
 
 ---
 
@@ -149,24 +194,35 @@ A deviation marker (⚑) flags any row whose chosen action differs from the `syn
 
 Edits catalog-level settings. Sync Mode sets the default proposed action for each scan row; per-file overrides in the change list may deviate from it.
 
-```html
-<!--
-  ┌─ Edit Catalog ────────────────────────────────────────────────────────┐
-  │                                                                        │
-  │  Name:         [Work Docs__________________]                           │
-  │  Description:  [____________________________________]                  │
-  │                                                                        │
-  │  Sync Mode:    (*) One-Way (Source → Dest)                             │
-  │                ( ) One-Way (Dest → Source)                             │
-  │                ( ) Two-Way                                             │
-  │                                                                        │
-  │  Case Sensitivity:  (*) Sensitive (default)                            │
-  │                     ( ) Insensitive                                    │
-  │                                                                        │
-  │                                     [Cancel]   [Save]                  │
-  └────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 500px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">Edit Catalog</h3>
+  <div style="margin-bottom: 12px;">
+    <label style="display: inline-block; width: 120px;">Name:</label>
+    <input type="text" value="Work Docs" style="width: 250px;">
+  </div>
+  <div style="margin-bottom: 12px;">
+    <label style="display: inline-block; width: 120px;">Description:</label>
+    <input type="text" style="width: 250px;">
+  </div>
+  <div style="margin-bottom: 12px;">
+    <label style="display: inline-block; width: 120px; vertical-align: top;">Sync Mode:</label>
+    <div style="display: inline-block;">
+      <div><input type="radio" checked> One-Way (Source → Dest)</div>
+      <div><input type="radio"> One-Way (Dest → Source)</div>
+      <div><input type="radio"> Two-Way</div>
+    </div>
+  </div>
+  <div style="margin-bottom: 24px;">
+    <label style="display: inline-block; width: 120px; vertical-align: top;">Case Sensitivity:</label>
+    <div style="display: inline-block;">
+      <div><input type="radio" checked> Sensitive (default)</div>
+      <div><input type="radio"> Insensitive</div>
+    </div>
+  </div>
+  <div style="text-align: right;">
+    <button>Cancel</button> <button style="font-weight: bold;">Save</button>
+  </div>
+</div>
 
 `sync_mode` values stored: `one_way_source` | `one_way_dest` | `two_way`. `case_sensitivity` values stored: `sensitive` | `insensitive`.
 
@@ -185,48 +241,63 @@ Same modal; New opens empty. Sectioned to stay scannable at any mapping complexi
 - **Excludes** remove files from scope.
 - **Includes** are an optional **allowlist**: leave the Includes list **empty to sync everything** (the implicit default — there is no literal `**/*` row). Add includes only to restrict the mapping to matching files (e.g. `**/*.jpg` for a photos mapping). When any include is present, only files matching an include are in scope. **Excludes always win over includes.**
 
-```html
-<!--
-  ┌─ Edit Mapping ─────────────────────────────────────────────────────────────────┐
-  │                                                                              │
-  │  ENDPOINTS                                                                   │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  Source                                                                      │
-  │    Type:  [local          ▾]   Path:  [/Users/me/Photos___________] [Browse] │
-  │                                                                              │
-  │  Destination                                                                 │
-  │    Type:  [s3             ▾]   Path:  [s3://bucket/photos__________] [Browse]│
-  │                                                                              │
-  │  COMPARISON                                                                  │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │    (*) Size & Date    ( ) Checksum                                           │
-  │                                                                              │
-  │  EXCLUDES (this mapping)                                                       │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  ┌──────────────────────────────────────────────────────────────────────┐   │
-  │  │  [✓]  Type                              Pattern / Path   Description │   │
-  │  ├──────────────────────────────────────────────────────────────────────┤   │
-  │  │  [✓]  [Exclude a folder           ▾]   node_modules     [         ] │   │
-  │  │  [✓]  [Exclude by file pattern    ▾]   **/*.tmp         [         ] │   │
-  │  └──────────────────────────────────────────────────────────────────────┘   │
-  │  [+ Add exclude]                                                             │
-  │                                                                              │
-  │  INCLUDES (this mapping) — optional allowlist; empty = sync everything         │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  ┌──────────────────────────────────────────────────────────────────────┐   │
-  │  │  [✓]  Type                              Pattern / Path   Description │   │
-  │  ├──────────────────────────────────────────────────────────────────────┤   │
-  │  │  [✓]  [Include by file pattern    ▾]   **/*.jpg         [photos]   │   │
-  │  └──────────────────────────────────────────────────────────────────────┘   │
-  │  [+ Add include]                                                            │
-  │                                                                              │
-  │  ℹ Global excludes (DS_Store, Thumbs.db, .git, etc.) also apply here.       │
-  │    Manage them in Settings.                                                  │
-  │                                                                              │
-  │                                               [Cancel]   [Save]             │
-  └──────────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 700px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">Edit Mapping</h3>
+  
+  <h4>ENDPOINTS</h4>
+  <div style="margin-bottom: 8px;">
+    <strong>Source:</strong> <select><option>local</option></select>
+    <input type="text" value="/Users/me/Photos" style="width: 300px;">
+    <button>Browse</button>
+  </div>
+  <div style="margin-bottom: 24px;">
+    <strong>Destination:</strong> <select><option>cloud object store</option></select>
+    <input type="text" value="storage://bucket/photos" style="width: 300px;">
+    <button>Browse</button>
+  </div>
+
+  <h4>COMPARISON</h4>
+  <div style="margin-bottom: 24px;">
+    <input type="radio" checked> Size & Date &nbsp;&nbsp;&nbsp;
+    <input type="radio"> Checksum
+  </div>
+
+  <h4>EXCLUDES (this mapping)</h4>
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; text-align: left;">
+    <tr style="border-bottom: 1px solid #ccc;"><th>En</th><th>Type</th><th>Pattern / Path</th><th>Description</th></tr>
+    <tr>
+      <td><input type="checkbox" checked></td>
+      <td><select><option>Exclude a folder</option></select></td>
+      <td>node_modules</td>
+      <td><input type="text"></td>
+    </tr>
+    <tr>
+      <td><input type="checkbox" checked></td>
+      <td><select><option>Exclude by pattern</option></select></td>
+      <td>**/*.tmp</td>
+      <td><input type="text"></td>
+    </tr>
+  </table>
+  <button style="margin-bottom: 24px;">+ Add exclude</button>
+
+  <h4>INCLUDES (this mapping) — optional allowlist</h4>
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; text-align: left;">
+    <tr style="border-bottom: 1px solid #ccc;"><th>En</th><th>Type</th><th>Pattern / Path</th><th>Description</th></tr>
+    <tr>
+      <td><input type="checkbox" checked></td>
+      <td><select><option>Include by pattern</option></select></td>
+      <td>**/*.jpg</td>
+      <td><input type="text" value="photos"></td>
+    </tr>
+  </table>
+  <button style="margin-bottom: 24px;">+ Add include</button>
+  
+  <p style="font-size: 0.9em; color: #666;">ℹ Global excludes (DS_Store, Thumbs.db, .git, etc.) also apply here. Manage them in Settings.</p>
+  
+  <div style="text-align: right; border-top: 1px solid #eee; padding-top: 16px;">
+    <button>Cancel</button> <button style="font-weight: bold;">Save</button>
+  </div>
+</div>
 
 Both excludes and includes use the same three kinds (`filter_rule.kind`):
 
@@ -248,40 +319,37 @@ Two sections: Global Excludes and Sync Log Retention. An Appearance section cont
 
 **Appearance** — theme selector.
 
-```html
-<!--
-  ┌─ Settings ──────────────────────────────────────────────────────────────────┐
-  │                                                                              │
-  │  GLOBAL EXCLUDES                                                             │
-  │  These rules apply to every mapping of every catalog.                          │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  [+ Add Pattern]                                                             │
-  │  ┌──────────────────────────────────────────────────────────────────────┐   │
-  │  │  [✓]  Type                              Pattern / Name   Description │   │
-  │  ├──────────────────────────────────────────────────────────────────────┤   │
-  │  │  [✓]  [Exclude by file pattern    ▾]   **/.DS_Store     macOS meta  │   │
-  │  │  [✓]  [Exclude by file pattern    ▾]   **/Thumbs.db     Win thumbs  │   │
-  │  │  [✓]  [Exclude a folder           ▾]   .git             Git intern  │   │
-  │  │  [✓]  [Exclude a folder           ▾]   .Trash           macOS trash │   │
-  │  │  [✓]  [Exclude by file pattern    ▾]   **/desktop.ini   Win folder  │   │
-  │  │  [ ]  [Exclude by file pattern    ▾]   **/*.log         (disabled)  │   │
-  │  └──────────────────────────────────────────────────────────────────────┘   │
-  │  [✓] = enabled    [ ] = disabled (rule kept but not applied)                │
-  │                                                                              │
-  │  SYNC LOG RETENTION                                                          │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  Keep last  [50]  runs per catalog.                                          │
-  │  Older runs are removed on app start. Per-file log entries are removed       │
-  │  along with their run.                                                       │
-  │                                                                              │
-  │  APPEARANCE                                                                  │
-  │  ─────────────────────────────────────────────────────────────────────────  │
-  │  Theme:  ( ) Dark   ( ) Light   (*) System (default)                        │
-  │                                                                              │
-  │                                                          [Save]             │
-  └──────────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 600px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">Settings</h3>
+  
+  <h4>GLOBAL EXCLUDES</h4>
+  <p style="font-size: 0.9em; color: #666;">These rules apply to every mapping of every catalog.</p>
+  <button style="margin-bottom: 8px;">+ Add Pattern</button>
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; text-align: left;">
+    <tr style="border-bottom: 1px solid #ccc;"><th>En</th><th>Type</th><th>Pattern / Name</th><th>Description</th></tr>
+    <tr><td><input type="checkbox" checked></td><td><select><option>Exclude by pattern</option></select></td><td>**/.DS_Store</td><td>macOS meta</td></tr>
+    <tr><td><input type="checkbox" checked></td><td><select><option>Exclude by pattern</option></select></td><td>**/Thumbs.db</td><td>Win thumbs</td></tr>
+    <tr><td><input type="checkbox" checked></td><td><select><option>Exclude a folder</option></select></td><td>.git</td><td>Git intern</td></tr>
+    <tr><td><input type="checkbox" checked></td><td><select><option>Exclude a folder</option></select></td><td>.Trash</td><td>macOS trash</td></tr>
+    <tr><td><input type="checkbox" checked></td><td><select><option>Exclude by pattern</option></select></td><td>**/desktop.ini</td><td>Win folder</td></tr>
+    <tr><td><input type="checkbox"></td><td><select><option>Exclude by pattern</option></select></td><td>**/*.log</td><td>(disabled)</td></tr>
+  </table>
+  
+  <h4>SYNC LOG RETENTION</h4>
+  <div style="margin-bottom: 24px;">
+    Keep last <input type="number" value="50" style="width: 60px;"> runs per catalog.<br>
+    <span style="font-size: 0.9em; color: #666;">Older runs are removed on app start. Per-file log entries are removed along with their run.</span>
+  </div>
+  
+  <h4>APPEARANCE</h4>
+  <div style="margin-bottom: 24px;">
+    Theme: <input type="radio"> Dark &nbsp; <input type="radio"> Light &nbsp; <input type="radio" checked> System (default)
+  </div>
+  
+  <div style="text-align: right; border-top: 1px solid #eee; padding-top: 16px;">
+    <button style="font-weight: bold;">Save</button>
+  </div>
+</div>
 
 ---
 
@@ -289,22 +357,15 @@ Two sections: Global Excludes and Sync Log Retention. An Appearance section cont
 
 Shown before a sync executes when the run would delete more than the configured percentage (default 25%) of a destination's in-scope files. States the exact count and percentage. Cancelling returns to the scan results (the change list remains intact).
 
-```html
-<!--
-  ┌────────────────────────────────────────────────────────────────────────┐
-  │                                                                        │
-  │   Warning: Large Number of Deletions                                   │
-  │                                                                        │
-  │   This will delete 4,120 of 5,300 destination files (78%).            │
-  │                                                                        │
-  │   This exceeds the deletion safety threshold (25%).                    │
-  │   Please confirm you intend to delete this many files before           │
-  │   the sync proceeds.                                                   │
-  │                                                                        │
-  │                              [Cancel]   [Delete and Sync]              │
-  └────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 24px; border-radius: 8px; font-family: sans-serif; max-width: 500px; text-align: center;">
+  <h3 style="color: #d9534f; margin-top: 0;">Warning: Large Number of Deletions</h3>
+  <p style="font-size: 1.1em; margin: 24px 0;">This will delete <strong>4,120</strong> of 5,300 destination files (78%).</p>
+  <p style="color: #666; margin-bottom: 32px;">This exceeds the deletion safety threshold (25%). Please confirm you intend to delete this many files before the sync proceeds.</p>
+  <div style="display: flex; justify-content: space-between;">
+    <button style="padding: 8px 16px;">Cancel</button>
+    <button style="padding: 8px 16px; background: #d9534f; color: white; border: none; border-radius: 4px; font-weight: bold;">Delete and Sync</button>
+  </div>
+</div>
 
 ---
 
@@ -316,42 +377,25 @@ Per-file errors are collected and counted without halting the run (continue-and-
 
 Clicking [Stop] transitions to the Stopping state: the current file is completed, no further files are started, and the [Stop] button becomes disabled to prevent a second click.
 
-```html
-<!--
-  ── Running ────────────────────────────────────────────────────────────────────
-
-  ┌─ Syncing: Work Docs ─────────────────────────────────────────────────────┐
-  │                                                                           │
-  │  ████████████░░░░░░░░░  60%                                               │
-  │                                                                           │
-  │  Copying:   7,470 / 12,450 files  (2,980 left)                           │
-  │  Deleting:      0 /    312 files  (  312 left)                            │
-  │  Bytes:     2.5 GB /   4.2 GB                                             │
-  │  Errors:    0                                                             │
-  │                                                                           │
-  │  Current file: docs/report.docx                                           │
-  │                                                                           │
-  │                                                          [Stop]           │
-  └───────────────────────────────────────────────────────────────────────────┘
-
-  ── Stopping (user clicked Stop) ───────────────────────────────────────────────
-
-  ┌─ Stopping: Work Docs ────────────────────────────────────────────────────┐
-  │                                                                           │
-  │  ████████████░░░░░░░░░  60%                                               │
-  │                                                                           │
-  │  Copying:   7,470 / 12,450 files  (2,980 left)                           │
-  │  Deleting:      0 /    312 files  (  312 left)                            │
-  │  Bytes:     2.5 GB /   4.2 GB                                             │
-  │  Errors:    0                                                             │
-  │                                                                           │
-  │  Finishing current file: docs/report.docx                                 │
-  │  (no further files will be started)                                       │
-  │                                                                           │
-  │                                                    [Stop — disabled]      │
-  └───────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 24px; border-radius: 8px; font-family: sans-serif; max-width: 500px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">Syncing: Work Docs</h3>
+  <div style="background: #eee; height: 20px; border-radius: 10px; margin: 16px 0; overflow: hidden;">
+    <div style="background: #428bca; width: 60%; height: 100%;"></div>
+  </div>
+  <div style="text-align: right; font-weight: bold; margin-bottom: 16px;">60%</div>
+  <table style="width: 100%; margin-bottom: 16px; text-align: left;">
+    <tr><td>Copying:</td><td>7,470 / 12,450 files</td><td style="color: #666;">(2,980 left)</td></tr>
+    <tr><td>Deleting:</td><td>0 / 312 files</td><td style="color: #666;">(312 left)</td></tr>
+    <tr><td>Bytes:</td><td>2.5 GB / 4.2 GB</td><td></td></tr>
+    <tr><td>Errors:</td><td colspan="2" style="color: #d9534f; font-weight: bold;">0</td></tr>
+  </table>
+  <div style="background: #f9f9f9; padding: 8px; border: 1px solid #eee; border-radius: 4px; margin-bottom: 16px; font-family: monospace; font-size: 0.9em;">
+    Current file: docs/report.docx
+  </div>
+  <div style="text-align: right;">
+    <button style="padding: 8px 16px; color: #d9534f;">Stop</button>
+  </div>
+</div>
 
 ---
 
@@ -363,55 +407,21 @@ Shown on completion, completion with errors, or after a graceful stop. The headi
 
 "Ignored" in the stats counts files the user set to `Ignore` action during the scan.
 
-```html
-<!--
-  ── Completed ─────────────────────────────────────────────────────────────────
-
-  ┌─ Sync Complete — Work Docs ─────────────────────────────────────────────┐
-  │                                                                          │
-  │  Duration:          3m 42s                                               │
-  │  Files copied:     12,450                                                │
-  │  Files deleted:       312                                                │
-  │  Files ignored:         5                                                │
-  │  Conflicts resolved:    2                                                │
-  │  Errors:                0                                                │
-  │                                                                          │
-  │                                           [View Log]   [Done]           │
-  └──────────────────────────────────────────────────────────────────────────┘
-
-  ── Completed with Errors ──────────────────────────────────────────────────────
-
-  ┌─ Sync Complete (with errors) — Work Docs ───────────────────────────────┐
-  │                                                                          │
-  │  Duration:          3m 55s                                               │
-  │  Files copied:     12,381                                                │
-  │  Files deleted:       310                                                │
-  │  Files ignored:         5                                                │
-  │  Conflicts resolved:    2                                                │
-  │  Errors:               69  [View 69 failed files →]                     │
-  │                                                                          │
-  │  Some files could not be synced. See the log for details.               │
-  │                                                                          │
-  │                                           [View Log]   [Done]           │
-  └──────────────────────────────────────────────────────────────────────────┘
-
-  ── Stopped ────────────────────────────────────────────────────────────────────
-
-  ┌─ Sync Stopped — Work Docs ──────────────────────────────────────────────┐
-  │                                                                          │
-  │  Stopped after completing 7,471 of 12,450 files.                        │
-  │                                                                          │
-  │  Duration:          2m 01s                                               │
-  │  Files copied:      7,469                                                │
-  │  Files deleted:         2                                                │
-  │  Files ignored:         0                                                │
-  │  Conflicts resolved:    0                                                │
-  │  Errors:                0                                                │
-  │                                                                          │
-  │                                           [View Log]   [Done]           │
-  └──────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 24px; border-radius: 8px; font-family: sans-serif; max-width: 500px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px; color: #5cb85c;">Sync Complete — Work Docs</h3>
+  <table style="width: 100%; margin: 16px 0; text-align: left;">
+    <tr><td>Duration:</td><td style="font-weight: bold;">3m 42s</td></tr>
+    <tr><td>Files copied:</td><td style="font-weight: bold;">12,450</td></tr>
+    <tr><td>Files deleted:</td><td style="font-weight: bold;">312</td></tr>
+    <tr><td>Files ignored:</td><td style="font-weight: bold;">5</td></tr>
+    <tr><td>Conflicts resolved:</td><td style="font-weight: bold;">2</td></tr>
+    <tr><td>Errors:</td><td style="font-weight: bold;">0</td></tr>
+  </table>
+  <div style="text-align: right; margin-top: 24px;">
+    <button style="padding: 8px 16px;">View Log</button>
+    <button style="padding: 8px 16px; font-weight: bold;">Done</button>
+  </div>
+</div>
 
 ---
 
@@ -419,23 +429,16 @@ Shown on completion, completion with errors, or after a graceful stop. The headi
 
 Lists past sync runs for the current catalog. Reachable from the top bar at any time (including during a scan review, but not while a sync is actively running). Selecting a row opens the Log Viewer for that run.
 
-```html
-<!--
-  ┌─ History — Work Docs ───────────────────────────────────────────────────┐
-  │                                                                          │
-  │  ┌──────────────────────────────────────────────────────────────────┐   │
-  │  │  Started               Status                    Files   Errors  │   │
-  │  ├──────────────────────────────────────────────────────────────────┤   │
-  │  │  2026-06-21 14:30:00   Complete                 12,762       0  │   │
-  │  │  2026-06-20 09:15:42   Stopped (7,471/12,450)    7,471       0  │   │
-  │  │  2026-06-18 11:00:03   Complete (with errors)   12,100      69  │   │
-  │  │  ...                                                              │   │
-  │  └──────────────────────────────────────────────────────────────────┘   │
-  │                                                                          │
-  │                                                          [Close]         │
-  └──────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 600px;">
+  <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">History — Work Docs</h3>
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; text-align: left;">
+    <tr style="border-bottom: 2px solid #ccc;"><th>Started</th><th>Status</th><th>Files</th><th>Errors</th></tr>
+    <tr style="border-bottom: 1px solid #eee;"><td>2026-06-21 14:30:00</td><td>Complete</td><td>12,762</td><td>0</td></tr>
+    <tr style="border-bottom: 1px solid #eee;"><td>2026-06-20 09:15:42</td><td>Stopped (7,471/12,450)</td><td>7,471</td><td>0</td></tr>
+    <tr style="border-bottom: 1px solid #eee;"><td>2026-06-18 11:00:03</td><td>Complete (with errors)</td><td>12,100</td><td style="color: #d9534f;">69</td></tr>
+  </table>
+  <div style="text-align: right;"><button>Close</button></div>
+</div>
 
 ---
 
@@ -443,25 +446,19 @@ Lists past sync runs for the current catalog. Reachable from the top bar at any 
 
 Timestamped activity log for one sync run. Reached from the Summary modal's [View Log] or from the History modal. Uses virtual scrolling — only visible rows are rendered, so logs with thousands of entries stay responsive.
 
-```html
-<!--
-  ┌─ Sync Log — Work Docs — 2026-06-21 14:30:00 ───────────────────────────┐
-  │  Status: Complete (12,762 files)                                         │
-  │                                                                          │
-  │  ┌──────────────────────────────────────────────────────────────────┐   │
-  │  │  Time         Action             File Path                       │   │
-  │  ├──────────────────────────────────────────────────────────────────┤   │
-  │  │  14:30:01     copy_to_dest       docs/report.docx                │   │
-  │  │  14:30:03     delete_dest        docs/old-draft.docx             │   │
-  │  │  14:30:05     copy_to_dest  ⚐    docs/budget.xlsx                │   │
-  │  │  14:30:06     ignored            docs/scratch.txt                │   │
-  │  │  14:30:07     error              docs/locked-file.docx           │   │
-  │  │  ...  (virtual scroll — rows rendered on demand)                 │   │
-  │  └──────────────────────────────────────────────────────────────────┘   │
-  │  ⚐ = was a conflict, resolved to this action                            │
-  │                                                          [Close]         │
-  └──────────────────────────────────────────────────────────────────────────┘
--->
-```
+<div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 700px;">
+  <h3 style="margin-top: 0; margin-bottom: 4px;">Sync Log — Work Docs</h3>
+  <div style="color: #666; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #eee;">2026-06-21 14:30:00 &nbsp;•&nbsp; Complete (12,762 files)</div>
+  <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; text-align: left; font-family: monospace; font-size: 0.9em;">
+    <tr style="border-bottom: 2px solid #ccc;"><th>Time</th><th>Action</th><th>File Path</th></tr>
+    <tr><td>14:30:01</td><td>copy_to_dest</td><td>docs/report.docx</td></tr>
+    <tr><td>14:30:03</td><td>delete_dest</td><td>docs/old-draft.docx</td></tr>
+    <tr><td>14:30:05</td><td>copy_to_dest ⚐</td><td>docs/budget.xlsx</td></tr>
+    <tr><td>14:30:06</td><td>ignored</td><td>docs/scratch.txt</td></tr>
+    <tr style="color: #d9534f;"><td>14:30:07</td><td>error</td><td>docs/locked-file.docx</td></tr>
+  </table>
+  <div style="font-size: 0.8em; color: #666; margin-bottom: 16px;">⚐ = was a conflict, resolved to this action</div>
+  <div style="text-align: right;"><button>Close</button></div>
+</div>
 
 `action` values from `sync_log_entry`: `copy_to_dest` | `copy_to_source` | `delete_dest` | `delete_source` | `ignored` | `error`. Rows with `was_conflict = 1` are marked (⚐) — a conflict resolved to whichever action the user chose.

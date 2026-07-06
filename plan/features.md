@@ -21,7 +21,7 @@ Determines how the engine decides whether two files differ.
 
 | Strategy        | Identifier      | Description                                                                                     | Trade-offs                                                                                              |
 | --------------- | --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Size & Date     | `size_and_date` | Files differ if **either** their byte size **or** their last-modified timestamp differs. The default. | Fast, metadata-only. Can miss an edit only if it preserves *both* size and mtime (rare). Date half is unreliable on S3 (see below). |
+| Size & Date     | `size_and_date` | Files differ if **either** their byte size **or** their last-modified timestamp differs. The default. | Fast, metadata-only. Can miss an edit only if it preserves *both* size and mtime (rare). Date half can be unreliable on some cloud object stores (see below). |
 | Checksum        | `checksum`      | Certainty-first strategy — uses the best available hash to confirm whether file contents match  | Accurate. May require downloading file content from cloud targets when no common server-side hash exists (cost surfaced in UI). |
 
 "Changed since last sync" in conflict detection uses the same signal as the **mapping's** comparison strategy — if the mapping uses `size_and_date`, conflict detection compares size and mtime; if it uses `checksum`, it uses the stored checksum. The two-way clock policy (UTC mtime with a 2-second tolerance) applies to the date half of `size_and_date` (see §3).
@@ -39,9 +39,8 @@ A short-circuit applies: if file sizes already differ, the files differ — no h
 
 Each storage adapter exposes a capability descriptor indicating whether it supports reliable modification times and which hash algorithm (if any) it can provide server-side. The engine uses these capabilities to validate the chosen strategy:
 
-- **S3**: `LastModified` reflects upload time, not original file modification time, so the *date* half of `size_and_date` is unreliable. For a mapping with an S3 endpoint using `size_and_date`, the catalog editor surfaces this **explicitly at save time** — the mapping compares by **size only** (the date half is dropped, not silently trusted), or the user switches the mapping to `checksum` for content-accurate comparison.
-- **Google Drive**: exposes MD5 server-side. Checksum mode uses MD5 for Drive-to-Drive mappings; download-to-hash for Drive-to-local or Drive-to-S3 mappings.
-- **Dropbox**: exposes its own block `content_hash`. Checksum mode uses it for Dropbox-to-Dropbox mappings; download-to-hash otherwise.
+- **Upload-time only modification times**: Some cloud object stores' modified times reflect upload time, not original file modification time, so the *date* half of `size_and_date` is unreliable. For a mapping with such an endpoint using `size_and_date`, the catalog editor surfaces this **explicitly at save time** — the mapping compares by **size only** (the date half is dropped, not silently trusted), or the user switches the mapping to `checksum` for content-accurate comparison.
+- **Server-side hashes**: When a provider exposes a server-side hash (e.g., MD5), checksum mode uses it for direct mapping comparisons; otherwise, it falls back to download-to-hash.
 
 When checksum mode on a given mapping will require download-to-hash, the catalog editor and the preview screen show a clear notice that comparison reads file contents from the cloud target and may be slow or incur transfer costs.
 
@@ -50,7 +49,7 @@ When checksum mode on a given mapping will require download-to-hash, the catalog
 - Each mapping specifies exactly one comparison strategy: `size_and_date` or `checksum` (a catalog with multiple mappings may mix strategies across them)
 - The `size_and_date` strategy flags a file as different when either size or last-modified differs; it uses metadata only and never downloads file content
 - The `checksum` strategy uses the best available server-side hash; falls back to download-and-hash when no common algorithm exists
-- The catalog editor validates each mapping's chosen strategy against that mapping's endpoints at catalog-save time; for a `size_and_date` mapping on S3 it surfaces (at save time) that comparison will use size only, or prompts the user to choose `checksum`
+- The catalog editor validates each mapping's chosen strategy against that mapping's endpoints at catalog-save time; for a `size_and_date` mapping on an endpoint with unreliable dates, it surfaces (at save time) that comparison will use size only, or prompts the user to choose `checksum`
 - Strategy is configurable per mapping, not global or catalog-wide
 - The UI displays a cost notice whenever checksum mode will require downloading from a cloud target
 
@@ -80,7 +79,7 @@ Modification times are compared in **UTC** with a **2-second tolerance window** 
 
 - If the two sides are within the tolerance window, they are treated as **equal** — no change is applied.
 - If both sides have changed since the last sync and their mtimes are within the tolerance window, the file is flagged as a **conflict**.
-- If the endpoint's modification time is unreliable (e.g. S3 upload time), the engine falls back to the negotiated hash (see §2) for that mapping. "Newer wins" is unavailable for such endpoints.
+- If the endpoint's modification time is unreliable (e.g., a cloud object store's upload time), the engine falls back to the negotiated hash (see §2) for that mapping. "Newer wins" is unavailable for such endpoints.
 
 ### Acceptance Criteria
 
@@ -187,13 +186,13 @@ Global excludes are **the same kind of rule as a mapping filter** — same patte
 | Local folder   | Absolute filesystem path                                 |
 | External drive | Mounted drive path                                       |
 | Network drive  | UNC path or mounted network share                        |
-| AWS S3         | Bucket name + key prefix                                 |
-| Google Drive   | Stable folder ID (not display path)                      |
-| Dropbox        | Stable folder path                                       |
+| Cloud Object Store | Bucket name + key prefix                                 |
+| Cloud Drive A  | Stable folder ID (not display path)                      |
+| Cloud Drive B  | Stable folder path                                       |
 
 ### Cloud Target Selection
 
-Cloud targets are selected via a **built-in folder picker**: after the user supplies credentials or completes OAuth, they browse the provider in-app and pick a folder. The stored value is the provider's **stable identifier** — Google Drive folder ID, S3 bucket + prefix, or Dropbox path — not a display name that can change. The adapter maps that identifier to and from `relative_path` internally.
+Cloud targets are selected via a **built-in folder picker**: after the user supplies credentials or completes OAuth, they browse the provider in-app and pick a folder. The stored value is the provider's **stable identifier** — e.g., a folder ID, bucket + prefix, or stable path — not a display name that can change. The adapter maps that identifier to and from `relative_path` internally.
 
 ### Acceptance Criteria
 
@@ -201,7 +200,7 @@ Cloud targets are selected via a **built-in folder picker**: after the user supp
 - Cloud adapters require user-provided credentials (no defaults, no fallbacks)
 - Missing or invalid credentials cause an explicit validation error at catalog-save and pre-sync time — no silent degradation
 - Cloud targets are selected through the built-in folder picker after authentication; the stable provider identifier is stored
-- For a `size_and_date` mapping with an S3 endpoint, the unreliable date half is surfaced at catalog-save time (comparison falls back to size only, or the user chooses `checksum`) — never silently trusted
+- For a `size_and_date` mapping with a cloud endpoint that doesn't store original modification times, the unreliable date half is surfaced at catalog-save time (comparison falls back to size only, or the user chooses `checksum`) — never silently trusted
 
 ---
 
