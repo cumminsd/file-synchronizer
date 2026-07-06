@@ -262,7 +262,7 @@ func TestSyncEngine_ExecuteCopyAndDeletes(t *testing.T) {
 	}
 	
 	e := engine.NewSyncEngine()
-	err := e.Execute(context.Background(), source, dest, items)
+	err := e.Execute(context.Background(), source, dest, items, engine.ExecuteOptions{DryRun: false})
 	if err != nil {
 		t.Fatalf("Execute failed: %v", err)
 	}
@@ -275,5 +275,44 @@ func TestSyncEngine_ExecuteCopyAndDeletes(t *testing.T) {
 	// Verify delete from dest
 	if _, exists := dest.Files["old_file.txt"]; exists {
 		t.Errorf("expected old_file.txt to be deleted from dest")
+	}
+}
+
+func TestSyncEngine_ExecuteDryRun(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+	
+	source.Content["file.txt"] = []byte("source")
+	dest.Content["file.txt"] = []byte("dest")
+	
+	items := []port.PreviewItem{
+		{
+			RelativePath: "file.txt",
+			ChosenAction: "copy_to_dest",
+		},
+	}
+	
+	var progressCalls []string
+	onProgress := func(item port.PreviewItem, err error) {
+		progressCalls = append(progressCalls, item.RelativePath)
+	}
+	
+	e := engine.NewSyncEngine()
+	err := e.Execute(context.Background(), source, dest, items, engine.ExecuteOptions{
+		DryRun:     true,
+		OnProgress: onProgress,
+	})
+	if err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+	
+	// Verify NOTHING changed
+	if string(dest.Content["file.txt"]) != "dest" {
+		t.Errorf("expected dest file to remain unchanged in dry run")
+	}
+	
+	// Verify callback fired
+	if len(progressCalls) != 1 || progressCalls[0] != "file.txt" {
+		t.Errorf("expected OnProgress to be called for file.txt, got %v", progressCalls)
 	}
 }

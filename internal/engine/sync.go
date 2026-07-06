@@ -10,6 +10,11 @@ import (
 type SyncEngine struct {
 }
 
+type ExecuteOptions struct {
+	DryRun     bool
+	OnProgress func(item port.PreviewItem, err error)
+}
+
 func NewSyncEngine() *SyncEngine {
 	return &SyncEngine{}
 }
@@ -133,7 +138,7 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 }
 
 // Execute applies a plan of PreviewItems against the storage ports
-func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest port.StoragePort, items []port.PreviewItem) error {
+func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest port.StoragePort, items []port.PreviewItem, opts ExecuteOptions) error {
 	for _, item := range items {
 		// Check context cancellation
 		select {
@@ -142,25 +147,34 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		default:
 		}
 		
+		if opts.DryRun {
+			// In dry run, we skip all actual mutations.
+			if opts.OnProgress != nil {
+				opts.OnProgress(item, nil)
+			}
+			continue
+		}
+		
+		var opErr error
 		switch item.ChosenAction {
 		case "copy_to_dest":
-			if err := e.copyFile(ctx, source, dest, item.RelativePath); err != nil {
-				return err
-			}
+			opErr = e.copyFile(ctx, source, dest, item.RelativePath)
 		case "delete_dest":
-			if err := dest.DeleteFile(ctx, item.RelativePath); err != nil {
-				return err
-			}
+			opErr = dest.DeleteFile(ctx, item.RelativePath)
 		case "copy_to_source":
-			if err := e.copyFile(ctx, dest, source, item.RelativePath); err != nil {
-				return err
-			}
+			opErr = e.copyFile(ctx, dest, source, item.RelativePath)
 		case "delete_source":
-			if err := source.DeleteFile(ctx, item.RelativePath); err != nil {
-				return err
-			}
+			opErr = source.DeleteFile(ctx, item.RelativePath)
 		case "skip", "conflict":
 			// Do nothing
+		}
+		
+		if opts.OnProgress != nil {
+			opts.OnProgress(item, opErr)
+		}
+		
+		if opErr != nil {
+			return opErr
 		}
 	}
 	return nil
