@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"synchronizer/internal/adapter/sqlite"
+	"synchronizer/internal/adapter/storage"
 	"synchronizer/internal/engine"
 	"synchronizer/internal/port"
 )
@@ -22,8 +25,9 @@ func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter)
 	statePort := sqlite.NewStateAdapter(db)
 	logPort := sqlite.NewLogAdapter(db)
 	syncEngine := engine.NewSyncEngine()
+	storageFactory := storage.NewDefaultStorageFactory()
 
-	app := NewApp(statePort, logPort, syncEngine)
+	app := NewApp(statePort, logPort, syncEngine, storageFactory)
 	app.startup(context.Background())
 
 	return app, statePort, logPort
@@ -60,13 +64,21 @@ func TestApp_RunScanAndSync(t *testing.T) {
 		t.Fatalf("failed to create catalog: %v", err)
 	}
 
+	sourcePath := t.TempDir()
+	destPath := t.TempDir()
+	
+	// Create a dummy file in source so Scan finds an item
+	if err := os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("hello"), 0644); err != nil {
+		t.Fatalf("failed to create test file: %v", err)
+	}
+
 	// Create mapping
 	_, err = statePort.CreateMapping(port.Mapping{
 		CatalogID:          catID,
 		SourceType:         "local",
-		SourcePath:         t.TempDir(),
+		SourcePath:         sourcePath,
 		DestinationType:    "local",
-		DestinationPath:    t.TempDir(),
+		DestinationPath:    destPath,
 		ComparisonStrategy: "size_and_date",
 	})
 	if err != nil {
@@ -87,9 +99,9 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetScanResults failed: %v", err)
 	}
-	// For empty temp dirs, results should be 0
-	if len(results) != 0 {
-		t.Errorf("expected 0 results, got %d", len(results))
+	// For 1 item, results should be 1
+	if len(results) != 1 {
+		t.Errorf("expected 1 result, got %d", len(results))
 	}
 
 	// 3. Sync Dry Run

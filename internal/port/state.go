@@ -66,6 +66,7 @@ type StatePort interface {
 	// Mapping management
 	CreateMapping(m Mapping) (int64, error)
 	GetMappingsForCatalog(catalogID int64) ([]Mapping, error)
+	GetMapping(id int64) (*Mapping, error)
 
 	// Filter management
 	GetGlobalExcludes() ([]FilterRule, error)

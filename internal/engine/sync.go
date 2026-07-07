@@ -10,10 +10,7 @@ import (
 type SyncEngine struct {
 }
 
-type ExecuteOptions struct {
-	DryRun     bool
-	OnProgress func(item port.PreviewItem, err error)
-}
+
 
 func NewSyncEngine() *SyncEngine {
 	return &SyncEngine{}
@@ -138,7 +135,7 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 }
 
 // Execute applies a plan of PreviewItems against the storage ports
-func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest port.StoragePort, items []port.PreviewItem, opts ExecuteOptions) error {
+func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest port.StoragePort, items []port.PreviewItem, opts port.ExecuteOptions) error {
 	for _, item := range items {
 		// Check context cancellation
 		select {

@@ -262,7 +262,7 @@ func TestSyncEngine_ExecuteCopyAndDeletes(t *testing.T) {
 	}
 	
 	e := engine.NewSyncEngine()
-	err := e.Execute(context.Background(), source, dest, items, engine.ExecuteOptions{DryRun: false})
+	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{DryRun: false})
 	if err != nil {
 		t.Fatalf("Execute failed: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestSyncEngine_ExecuteDryRun(t *testing.T) {
 	}
 	
 	e := engine.NewSyncEngine()
-	err := e.Execute(context.Background(), source, dest, items, engine.ExecuteOptions{
+	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{
 		DryRun:     true,
 		OnProgress: onProgress,
 	})

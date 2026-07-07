@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"synchronizer/internal/adapter/storage"
-	"synchronizer/internal/engine"
 	"synchronizer/internal/port"
 )
 
@@ -22,20 +20,20 @@ type previewSession struct {
 
 // App struct
 type App struct {
-	ctx        context.Context
-	statePort  port.StatePort
-	logPort    port.LogPort
-	syncEngine *engine.SyncEngine
-	previews   map[string]*previewSession
+	ctx            context.Context
+	statePort      port.StatePort
+	logPort        port.LogPort
+	syncEngine     port.SyncUseCase
+	storageFactory port.StorageFactory
 }
 
 // NewApp creates a new App application struct
-func NewApp(state port.StatePort, logP port.LogPort, e *engine.SyncEngine) *App {
+func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory) *App {
 	return &App{
-		statePort:  state,
-		logPort:    logP,
-		syncEngine: e,
-		previews:   make(map[string]*previewSession),
+		statePort:      state,
+		logPort:        logP,
+		syncEngine:     e,
+		storageFactory: sf,
 	}
 }
 
@@ -69,10 +67,10 @@ type PreviewItemDTO struct {
 }
 
 // ListCatalogs returns catalogs from the SQLite database
-func (a *App) ListCatalogs() []CatalogDTO {
+func (a *App) ListCatalogs() ([]CatalogDTO, error) {
 	catalogs, err := a.statePort.ListCatalogs()
 	if err != nil {
-		return []CatalogDTO{}
+		return nil, fmt.Errorf("failed to list catalogs: %v", err)
 	}
 
 	dtos := make([]CatalogDTO, 0, len(catalogs))
@@ -85,14 +83,14 @@ func (a *App) ListCatalogs() []CatalogDTO {
 			CaseSensitivity: c.CaseSensitivity,
 		})
 	}
-	return dtos
+	return dtos, nil
 }
 
 // GetMappings returns mappings for a catalog from the SQLite database
-func (a *App) GetMappings(catalogID int64) []MappingDTO {
+func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
 	if err != nil {
-		return []MappingDTO{}
+		return nil, fmt.Errorf("failed to get mappings: %v", err)
 	}
 
 	dtos := make([]MappingDTO, 0, len(mappings))
@@ -104,7 +102,7 @@ func (a *App) GetMappings(catalogID int64) []MappingDTO {
 			ComparisonStrategy: m.ComparisonStrategy,
 		})
 	}
-	return dtos
+	return dtos, nil
 }
 
 // RunScan creates a new preview session by scanning the mapping
@@ -121,9 +119,15 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	// For MVP, we just process the first mapping
 	mapping := mappings[0]
 
-	// In the future, use a Factory based on SourceType/DestinationType
-	source := storage.NewLocalDiskAdapter()
-	dest := storage.NewLocalDiskAdapter()
+	source, err := a.storageFactory.CreateAdapter(mapping.SourceType)
+	if err != nil {
+		return "", fmt.Errorf("failed to create source adapter: %v", err)
+	}
+	
+	dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType)
+	if err != nil {
+		return "", fmt.Errorf("failed to create dest adapter: %v", err)
+	}
 
 	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping)
 	if err != nil {
@@ -131,12 +135,13 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	}
 
 	sessionID := uuid.New().String()
-	a.previews[sessionID] = &previewSession{
-		CatalogID: catalogID,
-		Mapping:   mapping,
-		Items:     items,
-		Source:    source,
-		Dest:      dest,
+	
+	for i := range items {
+		items[i].PreviewID = sessionID
+	}
+	
+	if err := a.statePort.SavePreviewItems(items); err != nil {
+		return "", fmt.Errorf("failed to save preview items: %v", err)
 	}
 
 	return sessionID, nil
@@ -144,13 +149,16 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 
 // GetScanResults returns the items for a given preview session
 func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
-	session, ok := a.previews[previewID]
-	if !ok {
+	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get preview items: %v", err)
+	}
+	if len(items) == 0 {
 		return nil, fmt.Errorf("preview session not found or expired")
 	}
 
-	dtos := make([]PreviewItemDTO, 0, len(session.Items))
-	for i, item := range session.Items {
+	dtos := make([]PreviewItemDTO, 0, len(items))
+	for i, item := range items {
 		dtos = append(dtos, PreviewItemDTO{
 			ID:             int64(i + 1),
 			RelativePath:   item.RelativePath,
@@ -165,15 +173,22 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 
 // Sync executes the sync plan
 func (a *App) Sync(previewID string, dryRun bool) (string, error) {
-	session, ok := a.previews[previewID]
-	if !ok {
-		return "", fmt.Errorf("preview session not found or expired")
+	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000)
+	if err != nil || len(items) == 0 {
+		return "", fmt.Errorf("preview session not found or empty")
 	}
-
+	
+	mappingID := items[0].MappingID
+	
+	mapping, err := a.statePort.GetMapping(mappingID)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve catalog id from mapping: %v", err)
+	}
+	
 	// Create a SyncLog entry
 	now := time.Now()
 	syncLog := port.SyncLog{
-		CatalogID: session.CatalogID,
+		CatalogID: mapping.CatalogID,
 		StartedAt: now,
 		Status:    "running",
 	}
@@ -195,7 +210,7 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 		
 		entry := port.SyncLogEntry{
 			SyncLogID: logID,
-			MappingID: session.Mapping.ID,
+			MappingID: mappingID,
 			Timestamp: time.Now(),
 			Action:    item.ChosenAction,
 			FilePath:  item.RelativePath,
@@ -219,12 +234,16 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 		// TODO: emit Wails event to frontend so UI can show progress
 	}
 
-	opts := engine.ExecuteOptions{
+	opts := port.ExecuteOptions{
 		DryRun:     dryRun,
 		OnProgress: progressCallback,
 	}
 
-	execErr := a.syncEngine.Execute(a.ctx, session.Source, session.Dest, session.Items, opts)
+	// We need source and dest adapters
+	source, _ := a.storageFactory.CreateAdapter("local")
+	dest, _ := a.storageFactory.CreateAdapter("local")
+
+	execErr := a.syncEngine.Execute(a.ctx, source, dest, items, opts)
 
 	// Finalize SyncLog
 	finishedAt := time.Now()
@@ -246,8 +265,8 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 		return "", fmt.Errorf("sync execution failed: %v", execErr)
 	}
 
-	// Clean up session cache to save memory
-	delete(a.previews, previewID)
+	// Clean up session from DB
+	_ = a.statePort.DeletePreview(previewID)
 
 	if dryRun {
 		return "Dry run simulation completed successfully", nil

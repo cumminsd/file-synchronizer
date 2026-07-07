@@ -28,3 +28,7 @@ type StoragePort interface {
 	OpenWriter(ctx context.Context, path string) (io.WriteCloser, error)
 	DeleteFile(ctx context.Context, path string) error
 }
+
+type StorageFactory interface {
+	CreateAdapter(adapterType string) (StoragePort, error)
+}
