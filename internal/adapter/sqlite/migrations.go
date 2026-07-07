@@ -102,6 +102,13 @@ var Migrations = []string{
 	`
 	ALTER TABLE sync_log ADD COLUMN error_message TEXT NOT NULL DEFAULT '';
 	`,
+	`
+	CREATE TABLE app_setting (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.

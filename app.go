@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	stdruntime "runtime"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"synchronizer/internal/port"
 )
 
@@ -40,6 +43,42 @@ func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port
 // startup is called when the app starts
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+
+	// Restore window size and position if available
+	wStr, _ := a.statePort.GetSetting("window.width")
+	hStr, _ := a.statePort.GetSetting("window.height")
+	xStr, _ := a.statePort.GetSetting("window.x")
+	yStr, _ := a.statePort.GetSetting("window.y")
+
+	if w, err := strconv.Atoi(wStr); err == nil {
+		if h, err := strconv.Atoi(hStr); err == nil {
+			runtime.WindowSetSize(ctx, w, h)
+		}
+	}
+	if x, err := strconv.Atoi(xStr); err == nil {
+		if y, err := strconv.Atoi(yStr); err == nil {
+			// Workaround: Linux/GTK window managers misinterpret WindowSetPosition,
+			// causing window drift. We skip restoring position on Linux to let the WM handle it.
+			if stdruntime.GOOS != "linux" {
+				runtime.WindowSetPosition(ctx, x, y)
+			}
+		}
+	}
+}
+
+// beforeClose is called when the application is about to quit.
+// We use this to save the window size and position.
+func (a *App) beforeClose(ctx context.Context) bool {
+	// Save window size and position
+	w, h := runtime.WindowGetSize(ctx)
+	x, y := runtime.WindowGetPosition(ctx)
+
+	_ = a.statePort.SetSetting("window.width", strconv.Itoa(w))
+	_ = a.statePort.SetSetting("window.height", strconv.Itoa(h))
+	_ = a.statePort.SetSetting("window.x", strconv.Itoa(x))
+	_ = a.statePort.SetSetting("window.y", strconv.Itoa(y))
+
+	return false // returning false means "allow close"
 }
 
 type CatalogDTO struct {
@@ -52,7 +91,10 @@ type CatalogDTO struct {
 
 type MappingDTO struct {
 	ID                 int64  `json:"id"`
+	CatalogID          int64  `json:"catalog_id"`
+	SourceType         string `json:"source_type"`
 	SourcePath         string `json:"source_path"`
+	DestinationType    string `json:"destination_type"`
 	DestinationPath    string `json:"destination_path"`
 	ComparisonStrategy string `json:"comparison_strategy"`
 }
@@ -86,7 +128,36 @@ func (a *App) ListCatalogs() ([]CatalogDTO, error) {
 	return dtos, nil
 }
 
-// GetMappings returns mappings for a catalog from the SQLite database
+// SaveCatalog creates or updates a catalog.
+func (a *App) SaveCatalog(dto CatalogDTO) (CatalogDTO, error) {
+	c := port.Catalog{
+		ID:              dto.ID,
+		Name:            dto.Name,
+		Description:     dto.Description,
+		SyncMode:        dto.SyncMode,
+		CaseSensitivity: dto.CaseSensitivity,
+	}
+
+	if c.ID == 0 {
+		id, err := a.statePort.CreateCatalog(c)
+		if err != nil {
+			return dto, fmt.Errorf("failed to create catalog: %v", err)
+		}
+		dto.ID = id
+	} else {
+		if err := a.statePort.UpdateCatalog(c); err != nil {
+			return dto, fmt.Errorf("failed to update catalog: %v", err)
+		}
+	}
+	return dto, nil
+}
+
+// DeleteCatalog deletes a catalog and all its mappings.
+func (a *App) DeleteCatalog(id int64) error {
+	return a.statePort.DeleteCatalog(id)
+}
+
+// GetMappings returns the mappings for a given catalog.
 func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
 	if err != nil {
@@ -97,7 +168,10 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	for _, m := range mappings {
 		dtos = append(dtos, MappingDTO{
 			ID:                 m.ID,
+			CatalogID:          m.CatalogID,
+			SourceType:         string(m.SourceType),
 			SourcePath:         m.SourcePath,
+			DestinationType:    string(m.DestinationType),
 			DestinationPath:    m.DestinationPath,
 			ComparisonStrategy: m.ComparisonStrategy,
 		})
@@ -105,7 +179,38 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	return dtos, nil
 }
 
-// RunScan creates a new preview session by scanning the mapping
+// SaveMapping creates or updates a mapping.
+func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
+	m := port.Mapping{
+		ID:                 dto.ID,
+		CatalogID:          dto.CatalogID,
+		SourceType:         dto.SourceType,
+		SourcePath:         dto.SourcePath,
+		DestinationType:    dto.DestinationType,
+		DestinationPath:    dto.DestinationPath,
+		ComparisonStrategy: dto.ComparisonStrategy,
+	}
+
+	if m.ID == 0 {
+		id, err := a.statePort.CreateMapping(m)
+		if err != nil {
+			return dto, fmt.Errorf("failed to create mapping: %v", err)
+		}
+		dto.ID = id
+	} else {
+		if err := a.statePort.UpdateMapping(m); err != nil {
+			return dto, fmt.Errorf("failed to update mapping: %v", err)
+		}
+	}
+	return dto, nil
+}
+
+// DeleteMapping deletes a mapping.
+func (a *App) DeleteMapping(id int64) error {
+	return a.statePort.DeleteMapping(id)
+}
+
+// RunScan runs a dry run scan to generate a preview. session by scanning the mapping
 func (a *App) RunScan(catalogID int64) (string, error) {
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
 	if err != nil {
@@ -147,7 +252,17 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	return sessionID, nil
 }
 
-// GetScanResults returns the items for a given preview session
+// GetSetting retrieves an application setting from the database.
+func (a *App) GetSetting(key string) (string, error) {
+	return a.statePort.GetSetting(key)
+}
+
+// SetSetting saves an application setting to the database.
+func (a *App) SetSetting(key, value string) error {
+	return a.statePort.SetSetting(key, value)
+}
+
+// GetScanResults returns the result of a preview session.
 func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000)
 	if err != nil {

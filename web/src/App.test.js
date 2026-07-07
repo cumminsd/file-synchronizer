@@ -8,7 +8,7 @@ describe('App Component', () => {
 		
 		// Wait, the App currently uses dummy mocks via App.js
 		// The sidebar should contain "Mappings" and the top bar should contain "History"
-		expect(screen.getByText('Mappings')).toBeInTheDocument();
+		expect(screen.getByText('Active Mappings')).toBeInTheDocument();
 		expect(screen.getByText('History')).toBeInTheDocument();
 	});
 });

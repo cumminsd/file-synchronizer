@@ -49,10 +49,13 @@ func (a *StateAdapter) GetCatalog(id int64) (*port.Catalog, error) {
 }
 
 func (a *StateAdapter) UpdateCatalog(c port.Catalog) error {
-	query := `UPDATE catalog 
-	          SET name = ?, description = ?, sync_mode = ?, case_sensitivity = ?, updated_at = CURRENT_TIMESTAMP 
-	          WHERE id = ?`
+	query := `UPDATE catalog SET name = ?, description = ?, sync_mode = ?, case_sensitivity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
 	_, err := a.db.Exec(query, c.Name, c.Description, c.SyncMode, c.CaseSensitivity, c.ID)
+	return err
+}
+
+func (a *StateAdapter) DeleteCatalog(id int64) error {
+	_, err := a.db.Exec(`DELETE FROM catalog WHERE id = ?`, id)
 	return err
 }
 
@@ -83,12 +86,23 @@ func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
 
 func (a *StateAdapter) CreateMapping(m port.Mapping) (int64, error) {
 	query := `INSERT INTO mapping (catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy) 
-	          VALUES (?, ?, ?, ?, ?, ?)`
+			  VALUES (?, ?, ?, ?, ?, ?)`
 	res, err := a.db.Exec(query, m.CatalogID, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy)
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+func (a *StateAdapter) UpdateMapping(m port.Mapping) error {
+	query := `UPDATE mapping SET source_type = ?, source_path = ?, destination_type = ?, destination_path = ?, comparison_strategy = ? WHERE id = ?`
+	_, err := a.db.Exec(query, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.ID)
+	return err
+}
+
+func (a *StateAdapter) DeleteMapping(id int64) error {
+	_, err := a.db.Exec(`DELETE FROM mapping WHERE id = ?`, id)
+	return err
 }
 
 func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, error) {
@@ -279,5 +293,30 @@ func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]p
 func (a *StateAdapter) DeletePreview(previewID string) error {
 	query := `DELETE FROM preview_item WHERE preview_id = ?`
 	_, err := a.db.Exec(query, previewID)
+	return err
+}
+
+// -- Settings Management --
+
+func (a *StateAdapter) GetSetting(key string) (string, error) {
+	var value string
+	err := a.db.QueryRow("SELECT value FROM app_setting WHERE key = ?", key).Scan(&value)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return "", nil // Not found is not an error, just return empty string
+		}
+		return "", err
+	}
+	return value, nil
+}
+
+func (a *StateAdapter) SetSetting(key string, value string) error {
+	_, err := a.db.Exec(`
+		INSERT INTO app_setting (key, value, updated_at) 
+		VALUES (?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(key) DO UPDATE SET 
+		value = excluded.value, 
+		updated_at = CURRENT_TIMESTAMP
+	`, key, value)
 	return err
 }

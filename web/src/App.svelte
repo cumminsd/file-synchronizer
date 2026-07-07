@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
-  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync } from '../wailsjs/go/main/App.js';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search } from 'lucide-svelte';
+  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, GetSetting, SetSetting } from '../wailsjs/go/main/App.js';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight } from 'lucide-svelte';
   import './style.css';
 
   let catalogs = [];
@@ -12,8 +12,26 @@
   let isScanning = false;
   let isSyncing = false;
   let syncComplete = false;
+  
+  let isDarkMode = true; // Default
+  let isDryRun = true;   // Default
+  let currentSessionId = null;
 
   onMount(async () => {
+    // Load UI Preferences from Backend Database
+    try {
+      const dbDarkMode = await GetSetting('ui.darkMode');
+      if (dbDarkMode !== "") isDarkMode = dbDarkMode === 'true';
+      
+      const dbDryRun = await GetSetting('ui.dryRun');
+      if (dbDryRun !== "") isDryRun = dbDryRun === 'true';
+    } catch (e) {
+      console.error("Failed to load settings:", e);
+    }
+    
+    // Apply initial theme
+    updateTheme();
+    
     // Load catalogs
     try {
       catalogs = await ListCatalogs();
@@ -26,12 +44,32 @@
     }
   });
 
+  function updateTheme() {
+    if (isDarkMode) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  }
+
+  function toggleTheme() {
+    isDarkMode = !isDarkMode;
+    SetSetting('ui.darkMode', isDarkMode.toString());
+    updateTheme();
+  }
+
+  function toggleDryRun() {
+    isDryRun = !isDryRun;
+    SetSetting('ui.dryRun', isDryRun.toString());
+  }
+
   async function loadMappings(catalogId) {
     if (!catalogId) return;
     try {
       mappings = await GetMappings(parseInt(catalogId));
       scanResults = []; // clear results when changing catalog
       syncComplete = false;
+      currentSessionId = null;
     } catch (e) {
       console.error(e);
     }
@@ -47,10 +85,11 @@
     isScanning = true;
     scanResults = [];
     syncComplete = false;
+    currentSessionId = null;
     
     try {
-      const previewId = await RunScan(parseInt(selectedCatalogId));
-      scanResults = await GetScanResults(previewId);
+      currentSessionId = await RunScan(parseInt(selectedCatalogId));
+      scanResults = await GetScanResults(currentSessionId);
     } catch (e) {
       console.error(e);
     } finally {
@@ -59,11 +98,14 @@
   }
 
   async function startSync() {
+    if (!currentSessionId) return;
+    
     isSyncing = true;
     try {
-      await Sync("dummy-preview-id");
+      await Sync(currentSessionId, isDryRun);
       syncComplete = true;
       scanResults = [];
+      currentSessionId = null;
     } catch (e) {
       console.error(e);
     } finally {
@@ -81,18 +123,47 @@
 </script>
 
 <div id="app">
+  <!-- Warning Banner for Dry Run -->
+  {#if isDryRun}
+    <div class="banner">
+      <ShieldAlert size={18} />
+      DRY RUN MODE IS ACTIVE. No files will actually be modified or deleted.
+    </div>
+  {/if}
+
   <!-- Top Bar -->
   <div class="topbar">
     <div class="topbar-left">
-      <select class="select-catalog" bind:value={selectedCatalogId}>
+      <select class="select-input" bind:value={selectedCatalogId}>
         {#each catalogs as cat}
           <option value={cat.id}>{cat.name}</option>
         {/each}
+        {#if catalogs.length === 0}
+          <option disabled>No Catalogs Found</option>
+        {/if}
       </select>
       <button class="btn"><Plus size={16} /> New Catalog</button>
       <button class="btn"><Settings size={16} /> Settings</button>
     </div>
-    <div>
+    
+    <div class="topbar-right">
+      <!-- Dry Run Toggle -->
+      <label class="toggle-container" style="margin-right: 16px;">
+        <span style="display: flex; align-items: center; gap: 6px;">
+          <ShieldAlert size={16} /> Dry Run
+        </span>
+        <input type="checkbox" class="toggle-input danger" checked={isDryRun} on:change={toggleDryRun}>
+        <div class="toggle-switch"></div>
+      </label>
+
+      <!-- Theme Toggle -->
+      <button class="btn-icon" on:click={toggleTheme} title="Toggle Theme">
+        {#if isDarkMode}
+          <Sun size={20} />
+        {:else}
+          <Moon size={20} />
+        {/if}
+      </button>
       <button class="btn">History</button>
     </div>
   </div>
@@ -102,24 +173,26 @@
     <!-- Left Sidebar -->
     <div class="sidebar">
       <div class="sidebar-header">
-        <h3 style="margin: 0; font-size: 0.875rem; text-transform: uppercase; color: var(--text-secondary);">Mappings</h3>
-        <button class="btn"><Plus size={14} /> Add</button>
+        <h3>Active Mappings</h3>
+        <button class="btn-icon" title="Add Mapping"><Plus size={16} /></button>
       </div>
       
       <div class="mapping-list">
         {#each mappings as m}
           <div class="mapping-card">
             <div class="mapping-header">
-              <input type="checkbox" checked />
               <div class="mapping-path">{m.source_path}</div>
             </div>
-            <div class="mapping-dest">→ {m.destination_path}</div>
-            <div class="mapping-dest" style="margin-top: 4px; font-weight: 600;">{m.comparison_strategy}</div>
+            <div class="mapping-dest">
+              <CornerDownRight size={14} color="var(--text-secondary)" />
+              {m.destination_path}
+            </div>
+            <div class="mapping-strategy">{m.comparison_strategy.replace(/_/g, ' ')}</div>
           </div>
         {/each}
         {#if mappings.length === 0}
-          <div style="text-align: center; color: var(--text-secondary); margin-top: 24px;">
-            No mappings configured.
+          <div style="text-align: center; color: var(--text-muted); margin-top: 24px; font-size: 0.875rem;">
+            No mappings configured for this catalog.
           </div>
         {/if}
       </div>
@@ -127,14 +200,14 @@
       <div class="sidebar-footer">
         <button 
           class="btn btn-primary" 
-          style="width: 100%; justify-content: center;"
+          style="width: 100%; height: 44px; font-size: 1rem;"
           on:click={startScan}
-          disabled={isScanning || isSyncing}
+          disabled={isScanning || isSyncing || mappings.length === 0}
         >
           {#if isScanning}
-            <Search size={16} /> Scanning...
+            <Search size={18} class="icon-pulse" /> Scanning System...
           {:else}
-            <Search size={16} /> Scan Files
+            <Search size={18} /> Analyze Files
           {/if}
         </button>
       </div>
@@ -144,29 +217,34 @@
     <div class="main-area">
       {#if isScanning}
         <div class="empty-state">
-          <Search size={48} />
+          <Search size={64} class="icon-pulse" />
           <h2>Scanning files...</h2>
-          <p>Comparing source and destination...</p>
+          <p>Comparing source and destination directories to find changes.</p>
         </div>
       {:else if syncComplete}
         <div class="empty-state">
-          <CheckCircle size={48} color="var(--success-color)" />
+          <CheckCircle size={64} color="var(--success-base)" />
           <h2>Sync Complete</h2>
-          <p>All files have been successfully synchronized.</p>
+          <p>All requested actions have been executed successfully.</p>
+          <button class="btn" style="margin-top: 16px;" on:click={startScan}>
+            Scan Again
+          </button>
         </div>
       {:else if scanResults.length > 0}
         <div class="scan-results">
           <div class="results-header">
             <div>
-              <h2 style="margin: 0;">Scan Results</h2>
-              <div style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 4px;">Found {scanResults.length} items to sync</div>
+              <h2 style="margin: 0; font-size: 1.25rem;">Synchronization Plan</h2>
+              <div style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 4px;">
+                Found {scanResults.length} items that require attention
+              </div>
             </div>
             <div>
               <button class="btn btn-primary" on:click={startSync} disabled={isSyncing}>
                 {#if isSyncing}
-                  <Save size={16} /> Syncing...
+                  <Save size={16} /> {isDryRun ? 'Simulating...' : 'Synchronizing...'}
                 {:else}
-                  <Play size={16} /> Start Sync
+                  <Play size={16} /> {isDryRun ? 'Run Simulation' : 'Execute Sync'}
                 {/if}
               </button>
             </div>
@@ -176,10 +254,10 @@
             <table>
               <thead>
                 <tr>
-                  <th>Status</th>
+                  <th>State</th>
                   <th>File Path</th>
-                  <th>Action</th>
                   <th>Size</th>
+                  <th>Planned Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -190,26 +268,27 @@
                         {item.status}
                       </span>
                     </td>
-                    <td style="font-weight: 500;">{item.relative_path}</td>
+                    <td style="font-weight: 500; color: var(--text-primary);">{item.relative_path}</td>
+                    <td style="color: var(--text-secondary);">
+                      {(item.size_bytes / 1024).toFixed(1)} KB
+                    </td>
                     <td>
                       {#if item.status === 'conflict'}
-                        <select class="action-select" style="border-color: var(--danger-color);">
-                          <option>Resolve Conflict...</option>
-                          <option value="copy_to_dest">Keep Source</option>
-                          <option value="copy_to_source">Keep Destination</option>
+                        <select class="action-select" style="border-color: var(--warning-base);">
+                          <option disabled selected>Resolve Conflict...</option>
+                          <option value="copy_to_dest">Overwrite Destination</option>
+                          <option value="copy_to_source">Overwrite Source</option>
                           <option value="ignore">Ignore</option>
                         </select>
                       {:else}
                         <select class="action-select" bind:value={item.chosen_action}>
-                          <option value="copy_to_dest">→ Copy to Dest</option>
-                          <option value="copy_to_source">← Copy to Source</option>
+                          <option value="copy_to_dest">Copy to Dest</option>
+                          <option value="copy_to_source">Copy to Source</option>
                           <option value="delete_dest">Delete Dest</option>
+                          <option value="delete_source">Delete Source</option>
                           <option value="ignore">Ignore</option>
                         </select>
                       {/if}
-                    </td>
-                    <td style="color: var(--text-secondary);">
-                      {(item.size_bytes / 1024).toFixed(1)} KB
                     </td>
                   </tr>
                 {/each}
@@ -219,9 +298,9 @@
         </div>
       {:else}
         <div class="empty-state">
-          <Play size={48} opacity={0.5} />
-          <h2>Ready to Sync</h2>
-          <p>Click "Scan Files" to see what has changed.</p>
+          <ShieldAlert size={64} opacity={0.2} />
+          <h2>Workspace Ready</h2>
+          <p>Select a catalog and click "Analyze Files" to build a synchronization plan.</p>
         </div>
       {/if}
     </div>

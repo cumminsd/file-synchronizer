@@ -61,10 +61,13 @@ type StatePort interface {
 	CreateCatalog(c Catalog) (int64, error)
 	GetCatalog(id int64) (*Catalog, error)
 	UpdateCatalog(c Catalog) error
+	DeleteCatalog(id int64) error
 	ListCatalogs() ([]Catalog, error)
 
 	// Mapping management
 	CreateMapping(m Mapping) (int64, error)
+	UpdateMapping(m Mapping) error
+	DeleteMapping(id int64) error
 	GetMappingsForCatalog(catalogID int64) ([]Mapping, error)
 	GetMapping(id int64) (*Mapping, error)
 
@@ -81,4 +84,8 @@ type StatePort interface {
 	SavePreviewItems(items []PreviewItem) error
 	GetPreviewItems(previewID string, offset, limit int) ([]PreviewItem, error)
 	DeletePreview(previewID string) error
+
+	// App Settings
+	GetSetting(key string) (string, error)
+	SetSetting(key string, value string) error
 }
