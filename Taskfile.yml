@@ -25,6 +25,12 @@ tasks:
     cmds:
       - wails build -skipbindings
 
+  run:
+    desc: Build and run the production desktop binary
+    deps: [build]
+    cmds:
+      - ./build/bin/{{.BINARY_NAME}}
+
   build:backend:
     desc: Build just the Go backend binary without the Wails GUI packaging
     cmds:
