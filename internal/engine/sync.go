@@ -24,8 +24,8 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	// A real implementation would walk both trees concurrently and merge the results.
 	// For now, we will do a simplified memory-hungry version for the test.
 	
-	srcCh, srcErrs := source.Walk(ctx, "/", nil)
-	dstCh, dstErrs := dest.Walk(ctx, "/", nil)
+	srcCh, srcErrs := source.Walk(ctx, mapping.SourcePath, nil)
+	dstCh, dstErrs := dest.Walk(ctx, mapping.DestinationPath, nil)
 	
 	srcFiles := make(map[string]port.Entry)
 	dstFiles := make(map[string]port.Entry)

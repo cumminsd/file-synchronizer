@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"synchronizer/internal/adapter/secret"
 	"synchronizer/internal/adapter/sqlite"
+	"synchronizer/internal/engine"
 )
 
 //go:embed all:web/dist
@@ -83,9 +84,10 @@ func main() {
 	_ = logPort
 
 	// 4. Initialize Core engines and CatalogManager...
+	syncEngine := engine.NewSyncEngine()
 
 	// Create an instance of the app structure (Wails backend bridge)
-	app := NewApp(statePort)
+	app := NewApp(statePort, logPort, syncEngine)
 
 	// Create application with options
 	err = wails.Run(&options.App{

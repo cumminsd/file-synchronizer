@@ -1,0 +1,121 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"synchronizer/internal/adapter/sqlite"
+	"synchronizer/internal/engine"
+	"synchronizer/internal/port"
+)
+
+func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter) {
+	db, err := sqlite.Open("file::memory:?cache=shared")
+	if err != nil {
+		t.Fatalf("failed to open in-memory db: %v", err)
+	}
+	
+	if err := sqlite.Migrate(db); err != nil {
+		t.Fatalf("migration failed: %v", err)
+	}
+
+	statePort := sqlite.NewStateAdapter(db)
+	logPort := sqlite.NewLogAdapter(db)
+	syncEngine := engine.NewSyncEngine()
+
+	app := NewApp(statePort, logPort, syncEngine)
+	app.startup(context.Background())
+
+	return app, statePort, logPort
+}
+
+func TestApp_RunScan_NoMappings(t *testing.T) {
+	app, statePort, _ := setupTestApp(t)
+
+	// Create catalog
+	catID, err := statePort.CreateCatalog(port.Catalog{
+		Name:     "Test Cat",
+		SyncMode: "mirror",
+	})
+	if err != nil {
+		t.Fatalf("failed to create catalog: %v", err)
+	}
+
+	// Run scan without mappings
+	_, err = app.RunScan(catID)
+	if err == nil {
+		t.Errorf("expected error when running scan without mappings")
+	}
+}
+
+func TestApp_RunScanAndSync(t *testing.T) {
+	app, statePort, logPort := setupTestApp(t)
+
+	// Create catalog
+	catID, err := statePort.CreateCatalog(port.Catalog{
+		Name:     "Test Cat",
+		SyncMode: "mirror",
+	})
+	if err != nil {
+		t.Fatalf("failed to create catalog: %v", err)
+	}
+
+	// Create mapping
+	_, err = statePort.CreateMapping(port.Mapping{
+		CatalogID:          catID,
+		SourceType:         "local",
+		SourcePath:         t.TempDir(),
+		DestinationType:    "local",
+		DestinationPath:    t.TempDir(),
+		ComparisonStrategy: "size_and_date",
+	})
+	if err != nil {
+		t.Fatalf("failed to create mapping: %v", err)
+	}
+
+	// 1. Run Scan
+	sessionID, err := app.RunScan(catID)
+	if err != nil {
+		t.Fatalf("RunScan failed: %v", err)
+	}
+	if sessionID == "" {
+		t.Fatalf("expected non-empty sessionID")
+	}
+
+	// 2. Get Scan Results
+	results, err := app.GetScanResults(sessionID)
+	if err != nil {
+		t.Fatalf("GetScanResults failed: %v", err)
+	}
+	// For empty temp dirs, results should be 0
+	if len(results) != 0 {
+		t.Errorf("expected 0 results, got %d", len(results))
+	}
+
+	// 3. Sync Dry Run
+	msg, err := app.Sync(sessionID, true)
+	if err != nil {
+		t.Fatalf("Sync (dry run) failed: %v", err)
+	}
+	if msg != "Dry run simulation completed successfully" {
+		t.Errorf("unexpected message: %s", msg)
+	}
+
+	// Verify log was created for dry run
+	logs, err := logPort.GetSyncLogs(catID, 10)
+	if err != nil {
+		t.Fatalf("GetSyncLogs failed: %v", err)
+	}
+	if len(logs) != 1 {
+		t.Fatalf("expected 1 log entry, got %d", len(logs))
+	}
+	if logs[0].Status != "success" {
+		t.Errorf("expected status 'success', got '%s'", logs[0].Status)
+	}
+
+	// 4. Cleaned up cache?
+	_, err = app.GetScanResults(sessionID)
+	if err == nil {
+		t.Errorf("expected error getting results for completed/cleaned up session")
+	}
+}

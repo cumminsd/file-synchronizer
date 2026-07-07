@@ -16,12 +16,12 @@ func NewLogAdapter(db *sql.DB) *LogAdapter {
 }
 
 func (a *LogAdapter) CreateSyncLog(log port.SyncLog) (int64, error) {
-	query := `INSERT INTO sync_log (catalog_id, started_at, status, files_copied, files_deleted, files_ignored, files_conflicted, files_errored)
-	          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO sync_log (catalog_id, started_at, status, files_copied, files_deleted, files_ignored, files_conflicted, files_errored, error_message)
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	
 	startedAt := log.StartedAt.Format(time.RFC3339)
 	
-	res, err := a.db.Exec(query, log.CatalogID, startedAt, log.Status, log.FilesCopied, log.FilesDeleted, log.FilesIgnored, log.FilesConflicted, log.FilesErrored)
+	res, err := a.db.Exec(query, log.CatalogID, startedAt, log.Status, log.FilesCopied, log.FilesDeleted, log.FilesIgnored, log.FilesConflicted, log.FilesErrored, log.ErrorMessage)
 	if err != nil {
 		return 0, err
 	}
@@ -30,7 +30,7 @@ func (a *LogAdapter) CreateSyncLog(log port.SyncLog) (int64, error) {
 
 func (a *LogAdapter) UpdateSyncLog(log port.SyncLog) error {
 	query := `UPDATE sync_log 
-	          SET finished_at = ?, status = ?, files_copied = ?, files_deleted = ?, files_ignored = ?, files_conflicted = ?, files_errored = ?
+	          SET finished_at = ?, status = ?, files_copied = ?, files_deleted = ?, files_ignored = ?, files_conflicted = ?, files_errored = ?, error_message = ?
 	          WHERE id = ?`
 	
 	var finishedAt *string
@@ -39,7 +39,7 @@ func (a *LogAdapter) UpdateSyncLog(log port.SyncLog) error {
 		finishedAt = &f
 	}
 	
-	_, err := a.db.Exec(query, finishedAt, log.Status, log.FilesCopied, log.FilesDeleted, log.FilesIgnored, log.FilesConflicted, log.FilesErrored, log.ID)
+	_, err := a.db.Exec(query, finishedAt, log.Status, log.FilesCopied, log.FilesDeleted, log.FilesIgnored, log.FilesConflicted, log.FilesErrored, log.ErrorMessage, log.ID)
 	return err
 }
 
@@ -58,7 +58,7 @@ func (a *LogAdapter) WriteLogEntry(entry port.SyncLogEntry) error {
 }
 
 func (a *LogAdapter) GetSyncLogs(catalogID int64, limit int) ([]port.SyncLog, error) {
-	query := `SELECT id, catalog_id, started_at, finished_at, status, files_copied, files_deleted, files_ignored, files_conflicted, files_errored 
+	query := `SELECT id, catalog_id, started_at, finished_at, status, files_copied, files_deleted, files_ignored, files_conflicted, files_errored, error_message 
 	          FROM sync_log 
 	          WHERE catalog_id = ? 
 	          ORDER BY started_at DESC LIMIT ?`
@@ -73,16 +73,16 @@ func (a *LogAdapter) GetSyncLogs(catalogID int64, limit int) ([]port.SyncLog, er
 	for rows.Next() {
 		var l port.SyncLog
 		var startedAt string
-		var finishedAt *string
+		var finishedAt sql.NullString
 		
-		err := rows.Scan(&l.ID, &l.CatalogID, &startedAt, &finishedAt, &l.Status, &l.FilesCopied, &l.FilesDeleted, &l.FilesIgnored, &l.FilesConflicted, &l.FilesErrored)
+		err := rows.Scan(&l.ID, &l.CatalogID, &startedAt, &finishedAt, &l.Status, &l.FilesCopied, &l.FilesDeleted, &l.FilesIgnored, &l.FilesConflicted, &l.FilesErrored, &l.ErrorMessage)
 		if err != nil {
 			return nil, err
 		}
 		
 		l.StartedAt, _ = time.Parse(time.RFC3339, startedAt)
-		if finishedAt != nil {
-			t, _ := time.Parse(time.RFC3339, *finishedAt)
+		if finishedAt.Valid {
+			t, _ := time.Parse(time.RFC3339, finishedAt.String)
 			l.FinishedAt = &t
 		}
 		

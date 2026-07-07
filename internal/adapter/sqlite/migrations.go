@@ -99,6 +99,9 @@ var Migrations = []string{
 	('exclude', '.Trash', 'dir_anywhere', 'Trash folders', 4),
 	('exclude', '**/desktop.ini', 'glob', 'Windows folder configuration', 5);
 	`,
+	`
+	ALTER TABLE sync_log ADD COLUMN error_message TEXT NOT NULL DEFAULT '';
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.

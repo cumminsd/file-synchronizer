@@ -2,21 +2,40 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"synchronizer/internal/adapter/storage"
+	"synchronizer/internal/engine"
 	"synchronizer/internal/port"
 )
 
+// previewSession holds the memory state for an active scan
+type previewSession struct {
+	CatalogID int64
+	Mapping   port.Mapping
+	Items     []port.PreviewItem
+	Source    port.StoragePort
+	Dest      port.StoragePort
+}
+
 // App struct
 type App struct {
-	ctx       context.Context
-	statePort port.StatePort
+	ctx        context.Context
+	statePort  port.StatePort
+	logPort    port.LogPort
+	syncEngine *engine.SyncEngine
+	previews   map[string]*previewSession
 }
 
 // NewApp creates a new App application struct
-func NewApp(state port.StatePort) *App {
+func NewApp(state port.StatePort, logP port.LogPort, e *engine.SyncEngine) *App {
 	return &App{
-		statePort: state,
+		statePort:  state,
+		logPort:    logP,
+		syncEngine: e,
+		previews:   make(map[string]*previewSession),
 	}
 }
 
@@ -88,25 +107,150 @@ func (a *App) GetMappings(catalogID int64) []MappingDTO {
 	return dtos
 }
 
-// RunScan returns a dummy preview session ID
-func (a *App) RunScan(catalogID int64) string {
-	// Simulate scan delay
-	time.Sleep(1 * time.Second)
-	return "preview-uuid-789"
-}
-
-// GetScanResults returns dummy scan results
-func (a *App) GetScanResults(previewID string) []PreviewItemDTO {
-	return []PreviewItemDTO{
-		{ID: 1, RelativePath: "Q3_Report.pdf", Status: "different", ProposedAction: "copy_to_dest", ChosenAction: "copy_to_dest", SizeBytes: 1048576},
-		{ID: 2, RelativePath: "budget_v2.xlsx", Status: "conflict", ProposedAction: "decide", ChosenAction: "decide", SizeBytes: 20480},
-		{ID: 3, RelativePath: "old_notes.txt", Status: "deleted", ProposedAction: "delete_dest", ChosenAction: "delete_dest", SizeBytes: 1024},
-		{ID: 4, RelativePath: "new_design.png", Status: "new", ProposedAction: "copy_to_dest", ChosenAction: "copy_to_dest", SizeBytes: 5000000},
+// RunScan creates a new preview session by scanning the mapping
+func (a *App) RunScan(catalogID int64) (string, error) {
+	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
+	if err != nil {
+		return "", fmt.Errorf("failed to get mappings: %v", err)
 	}
+
+	if len(mappings) == 0 {
+		return "", fmt.Errorf("no mappings found for catalog %d", catalogID)
+	}
+	
+	// For MVP, we just process the first mapping
+	mapping := mappings[0]
+
+	// In the future, use a Factory based on SourceType/DestinationType
+	source := storage.NewLocalDiskAdapter()
+	dest := storage.NewLocalDiskAdapter()
+
+	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping)
+	if err != nil {
+		return "", fmt.Errorf("scan failed: %v", err)
+	}
+
+	sessionID := uuid.New().String()
+	a.previews[sessionID] = &previewSession{
+		CatalogID: catalogID,
+		Mapping:   mapping,
+		Items:     items,
+		Source:    source,
+		Dest:      dest,
+	}
+
+	return sessionID, nil
 }
 
-// Sync simulates a sync run
-func (a *App) Sync(previewID string) string {
-	time.Sleep(2 * time.Second)
-	return "Sync completed successfully"
+// GetScanResults returns the items for a given preview session
+func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
+	session, ok := a.previews[previewID]
+	if !ok {
+		return nil, fmt.Errorf("preview session not found or expired")
+	}
+
+	dtos := make([]PreviewItemDTO, 0, len(session.Items))
+	for i, item := range session.Items {
+		dtos = append(dtos, PreviewItemDTO{
+			ID:             int64(i + 1),
+			RelativePath:   item.RelativePath,
+			Status:         item.Status,
+			ProposedAction: item.ProposedAction,
+			ChosenAction:   item.ChosenAction,
+			SizeBytes:      item.SizeBytes,
+		})
+	}
+	return dtos, nil
+}
+
+// Sync executes the sync plan
+func (a *App) Sync(previewID string, dryRun bool) (string, error) {
+	session, ok := a.previews[previewID]
+	if !ok {
+		return "", fmt.Errorf("preview session not found or expired")
+	}
+
+	// Create a SyncLog entry
+	now := time.Now()
+	syncLog := port.SyncLog{
+		CatalogID: session.CatalogID,
+		StartedAt: now,
+		Status:    "running",
+	}
+	
+	logID, err := a.logPort.CreateSyncLog(syncLog)
+	if err != nil {
+		return "", fmt.Errorf("failed to create sync log: %v", err)
+	}
+
+	filesCopied := 0
+	filesDeleted := 0
+
+	progressCallback := func(item port.PreviewItem, execErr error) {
+		// Log each item as it is processed
+		detail := "success"
+		if execErr != nil {
+			detail = execErr.Error()
+		}
+		
+		entry := port.SyncLogEntry{
+			SyncLogID: logID,
+			MappingID: session.Mapping.ID,
+			Timestamp: time.Now(),
+			Action:    item.ChosenAction,
+			FilePath:  item.RelativePath,
+			Detail:    detail,
+		}
+		
+		if dryRun {
+			entry.Detail = "(DRY RUN) " + entry.Detail
+		}
+		
+		_ = a.logPort.WriteLogEntry(entry)
+		
+		if execErr == nil {
+			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+				filesCopied++
+			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+				filesDeleted++
+			}
+		}
+		
+		// TODO: emit Wails event to frontend so UI can show progress
+	}
+
+	opts := engine.ExecuteOptions{
+		DryRun:     dryRun,
+		OnProgress: progressCallback,
+	}
+
+	execErr := a.syncEngine.Execute(a.ctx, session.Source, session.Dest, session.Items, opts)
+
+	// Finalize SyncLog
+	finishedAt := time.Now()
+	syncLog.ID = logID
+	syncLog.FinishedAt = &finishedAt
+	syncLog.FilesCopied = filesCopied
+	syncLog.FilesDeleted = filesDeleted
+	
+	if execErr != nil {
+		syncLog.Status = "error"
+		syncLog.ErrorMessage = execErr.Error()
+	} else {
+		syncLog.Status = "success"
+	}
+	
+	_ = a.logPort.UpdateSyncLog(syncLog)
+
+	if execErr != nil {
+		return "", fmt.Errorf("sync execution failed: %v", execErr)
+	}
+
+	// Clean up session cache to save memory
+	delete(a.previews, previewID)
+
+	if dryRun {
+		return "Dry run simulation completed successfully", nil
+	}
+	return "Sync completed successfully", nil
 }
