@@ -13,6 +13,7 @@ type SyncLog struct {
 	FilesIgnored   int
 	FilesConflicted int
 	FilesErrored   int
+	ErrorMessage   string
 }
 
 type SyncLogEntry struct {
