@@ -1,7 +1,9 @@
 <script>
   import { onMount } from 'svelte';
-  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, GetSetting, SetSetting } from '../wailsjs/go/main/App.js';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight } from 'lucide-svelte';
+  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2 } from 'lucide-svelte';
+  import CatalogModal from './CatalogModal.svelte';
+  import MappingModal from './MappingModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -13,6 +15,13 @@
   let isSyncing = false;
   let syncComplete = false;
   
+  // Modals state
+  let showCatalogModal = false;
+  let editingCatalog = null;
+  
+  let showMappingModal = false;
+  let editingMapping = null;
+
   let isDarkMode = true; // Default
   let isDryRun = true;   // Default
   let currentSessionId = null;
@@ -33,16 +42,27 @@
     updateTheme();
     
     // Load catalogs
+    await loadCatalogs();
+  });
+
+  async function loadCatalogs() {
     try {
       catalogs = await ListCatalogs();
-      if (catalogs.length > 0) {
+      if (catalogs.length > 0 && !selectedCatalogId) {
         selectedCatalogId = catalogs[0].id;
-        await loadMappings(selectedCatalogId);
       }
     } catch (e) {
       console.error(e);
     }
-  });
+  }
+
+  $: if (selectedCatalogId) {
+    loadMappings(selectedCatalogId);
+  }
+
+  function selectCatalog(catalog) {
+    selectedCatalogId = catalog.id;
+  }
 
   function updateTheme() {
     if (isDarkMode) {
@@ -120,7 +140,87 @@
     if (status === 'deleted') return 'status-deleted';
     return '';
   }
+
+  async function handleCatalogSave(event) {
+    try {
+      const savedCatalog = await SaveCatalog(event.detail);
+      showCatalogModal = false;
+      await loadCatalogs(); // Refresh the list
+      selectCatalog(savedCatalog);
+    } catch (err) {
+      alert("Failed to save catalog: " + err);
+    }
+  }
+
+  function openNewCatalogModal() {
+    editingCatalog = null;
+    showCatalogModal = true;
+  }
+
+  function openEditCatalogModal() {
+    editingCatalog = catalogs.find(c => c.id === selectedCatalogId);
+    showCatalogModal = true;
+  }
+
+  async function handleDeleteCatalog() {
+    if (!selectedCatalogId) return;
+    if (confirm("Are you sure you want to delete this catalog and all its mappings?")) {
+      try {
+        await DeleteCatalog(selectedCatalogId);
+        selectedCatalogId = null;
+        await loadCatalogs();
+      } catch (err) {
+        alert("Failed to delete catalog: " + err);
+      }
+    }
+  }
+
+  async function handleMappingSave(event) {
+    try {
+      await SaveMapping(event.detail);
+      showMappingModal = false;
+      await loadMappings(selectedCatalogId);
+    } catch (err) {
+      alert("Failed to save mapping: " + err);
+    }
+  }
+
+  function openNewMappingModal() {
+    editingMapping = null;
+    showMappingModal = true;
+  }
+
+  function openEditMappingModal(m) {
+    editingMapping = m;
+    showMappingModal = true;
+  }
+
+  async function handleDeleteMapping(id) {
+    if (confirm("Are you sure you want to delete this mapping?")) {
+      try {
+        await DeleteMapping(id);
+        await loadMappings(selectedCatalogId);
+      } catch (err) {
+        alert("Failed to delete mapping: " + err);
+      }
+    }
+  }
 </script>
+
+<CatalogModal 
+  show={showCatalogModal} 
+  catalog={editingCatalog} 
+  on:close={() => showCatalogModal = false} 
+  on:save={handleCatalogSave} 
+/>
+
+<MappingModal
+  show={showMappingModal}
+  mapping={editingMapping}
+  catalogId={selectedCatalogId}
+  on:close={() => showMappingModal = false}
+  on:save={handleMappingSave}
+/>
 
 <div id="app">
   <!-- Warning Banner for Dry Run -->
@@ -142,7 +242,9 @@
           <option disabled>No Catalogs Found</option>
         {/if}
       </select>
-      <button class="btn"><Plus size={16} /> New Catalog</button>
+      <button class="btn" on:click={openNewCatalogModal}><Plus size={16} /> New Catalog</button>
+      <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Edit Catalog"><Edit2 size={16} /></button>
+      <button class="btn-icon" on:click={handleDeleteCatalog} disabled={!selectedCatalogId} title="Delete Catalog" style="color: #e81123;"><Trash2 size={16} /></button>
       <button class="btn"><Settings size={16} /> Settings</button>
     </div>
     
@@ -174,14 +276,20 @@
     <div class="sidebar">
       <div class="sidebar-header">
         <h3>Active Mappings</h3>
-        <button class="btn-icon" title="Add Mapping"><Plus size={16} /></button>
+        <button class="btn-icon" title="Add Mapping" on:click={openNewMappingModal} disabled={!selectedCatalogId}>
+          <Plus size={16} />
+        </button>
       </div>
       
       <div class="mapping-list">
         {#each mappings as m}
           <div class="mapping-card">
-            <div class="mapping-header">
-              <div class="mapping-path">{m.source_path}</div>
+            <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
+              <div class="mapping-path" style="word-break: break-all;">{m.source_path}</div>
+              <div style="display: flex; gap: 4px; flex-shrink: 0;">
+                <button class="btn-icon" style="padding: 2px;" on:click={() => openEditMappingModal(m)}><Edit2 size={14} /></button>
+                <button class="btn-icon" style="padding: 2px; color: #e81123;" on:click={() => handleDeleteMapping(m.id)}><Trash2 size={14} /></button>
+              </div>
             </div>
             <div class="mapping-dest">
               <CornerDownRight size={14} color="var(--text-secondary)" />

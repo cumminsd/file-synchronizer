@@ -116,8 +116,8 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
   - [ ] Add Lucide (`lucide-svelte`) icon set; define status + action icon mapping (icon + color, never color alone) (R9)
 - [ ] OS application icon: author `build/appicon.png` (1024²); verify Wails generates `.icns` / `.ico` / Linux PNG variants (R9)
-- [ ] Run Workspace (the single main view; opens to the last-used catalog; empty state auto-opens the New Catalog modal)
-  - [ ] Top bar: catalog selector, [Edit Catalog], [Settings], [History], [+ New Catalog], theme toggle
+- [x] Run Workspace (the single main view; opens to the last-used catalog; empty state auto-opens the New Catalog modal)
+  - [x] Top bar: catalog selector, [Edit Catalog], [Settings], [History], [+ New Catalog], theme toggle
   - [ ] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
   - [ ] [Scan] disabled while a sync is running (one active sync at a time) (S8)
 - [ ] Scan Results (editable change list, replaces the main area after a scan)
@@ -129,10 +129,10 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
   - [ ] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
-- [ ] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
-- [ ] Edit Mapping / New Mapping modal
-  - [ ] Endpoints (source/destination type + path + Browse picker)
-  - [ ] Comparison-strategy selector (`Size & Date` / `Checksum`); S3 size-only notice surfaced inline (R2, R4)
+- [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
+- [~] Edit Mapping / New Mapping modal
+  - [x] Endpoints (source/destination type + path + Browse picker)
+  - [x] Comparison-strategy selector (`Size & Date` / `Checksum`); S3 size-only notice surfaced inline (R2, R4)
   - [ ] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
   - [ ] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
 - [ ] Settings modal
