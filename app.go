@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,6 +31,8 @@ type App struct {
 	logPort        port.LogPort
 	syncEngine     port.SyncUseCase
 	storageFactory port.StorageFactory
+	syncCancel     context.CancelFunc
+	syncMu         sync.Mutex
 }
 
 // NewApp creates a new App application struct
@@ -38,6 +42,15 @@ func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port
 		logPort:        logP,
 		syncEngine:     e,
 		storageFactory: sf,
+	}
+}
+
+// CancelSync aborts an ongoing sync operation
+func (a *App) CancelSync() {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if a.syncCancel != nil {
+		a.syncCancel()
 	}
 }
 
@@ -234,26 +247,11 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 			Filters:            filterDTOs,
 		})
 	}
-	
-	dtosBytes, _ := json.Marshal(dtos)
-	debugLog(fmt.Sprintf("GetMappings END - Returning JSON: %s\n", string(dtosBytes)))
-	
 	return dtos, nil
-}
-
-// debugLog appends a string to debug.log
-func debugLog(msg string) {
-	f, err := os.OpenFile("debug.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err == nil {
-		f.WriteString(msg)
-		f.Close()
-	}
 }
 
 // SaveMapping creates or updates a mapping.
 func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
-	debugLog(fmt.Sprintf("SaveMapping START - DTO: %+v\n", dto))
-	fmt.Printf("SaveMapping called with ID=%d, Filters count=%d\n", dto.ID, len(dto.Filters))
 	m := port.Mapping{
 		ID:                 dto.ID,
 		CatalogID:          dto.CatalogID,
@@ -268,13 +266,11 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 	if m.ID == 0 {
 		id, err := a.statePort.CreateMapping(m)
 		if err != nil {
-			debugLog(fmt.Sprintf("CreateMapping error: %v\n", err))
 			return dto, fmt.Errorf("failed to create mapping: %v", err)
 		}
 		dto.ID = id
 	} else {
 		if err := a.statePort.UpdateMapping(m); err != nil {
-			debugLog(fmt.Sprintf("UpdateMapping error: %v\n", err))
 			return dto, fmt.Errorf("failed to update mapping: %v", err)
 		}
 	}
@@ -290,15 +286,11 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 			Pattern:   f.Pattern,
 		})
 	}
-	
-	debugLog(fmt.Sprintf("Saving %d filters for mapping %d\n", len(rules), dto.ID))
 
 	if err := a.statePort.SaveFiltersForMapping(dto.ID, rules); err != nil {
-		debugLog(fmt.Sprintf("SaveFiltersForMapping error: %v\n", err))
 		return dto, fmt.Errorf("failed to save filters: %v", err)
 	}
 
-	debugLog(fmt.Sprintf("SaveMapping END - Success ID: %d\n", dto.ID))
 	return dto, nil
 }
 
@@ -401,18 +393,34 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 	return dtos, nil
 }
 
+type SyncSummary struct {
+	FilesCopied  int    `json:"files_copied"`
+	FilesDeleted int    `json:"files_deleted"`
+	BytesCopied  int64  `json:"bytes_copied"`
+	BytesDeleted int64  `json:"bytes_deleted"`
+	TotalItems       int    `json:"total_items"`
+	TotalBytes       int64  `json:"total_bytes"`
+	FilesUnprocessed int    `json:"files_unprocessed"`
+	BytesUnprocessed int64  `json:"bytes_unprocessed"`
+	FilesScanned     int    `json:"files_scanned"`
+	Status       string `json:"status"`
+	ErrorMessage string `json:"error_message,omitempty"`
+	IsDryRun     bool   `json:"is_dry_run"`
+}
+
 // Sync executes the sync plan
-func (a *App) Sync(previewID string, dryRun bool) (string, error) {
-	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000)
+func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
+	// Fetch all items for the sync
+	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000000)
 	if err != nil || len(items) == 0 {
-		return "", fmt.Errorf("preview session not found or empty")
+		return nil, fmt.Errorf("preview session not found or empty")
 	}
 	
 	mappingID := items[0].MappingID
 	
 	mapping, err := a.statePort.GetMapping(mappingID)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve catalog id from mapping: %v", err)
+		return nil, fmt.Errorf("failed to resolve catalog id from mapping: %v", err)
 	}
 	
 	// Create a SyncLog entry
@@ -425,17 +433,43 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 	
 	logID, err := a.logPort.CreateSyncLog(syncLog)
 	if err != nil {
-		return "", fmt.Errorf("failed to create sync log: %v", err)
+		return nil, fmt.Errorf("failed to create sync log: %v", err)
 	}
 
 	filesCopied := 0
 	filesDeleted := 0
+	var bytesCopied int64 = 0
+	var bytesDeleted int64 = 0
+	
+	filesScanned := len(items)
+	var totalItems int = 0
+	var totalBytes int64 = 0
+	
+	// Pre-calculate totals for items that will actually be processed
+	for _, it := range items {
+		if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" || 
+		   it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
+			totalItems++
+			totalBytes += it.SizeBytes
+		}
+	}
+
+	processedItems := 0
+	var processedBytes int64 = 0
 
 	progressCallback := func(item port.PreviewItem, execErr error) {
+		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" || 
+		   item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			processedItems++
+			processedBytes += item.SizeBytes
+		}
+		
 		// Log each item as it is processed
 		detail := "success"
+		errorStr := ""
 		if execErr != nil {
 			detail = execErr.Error()
+			errorStr = execErr.Error()
 		}
 		
 		entry := port.SyncLogEntry{
@@ -449,6 +483,21 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 		
 		if dryRun {
 			entry.Detail = "(DRY RUN) " + entry.Detail
+			// Simulate realistic file processing time for UI
+			delay := 5 * time.Millisecond
+			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+				// Base delay + 50ms per MB (max 1s)
+				mb := float64(item.SizeBytes) / (1024 * 1024)
+				calcDelay := 10 + int(mb * 50)
+				if calcDelay > 1000 {
+					calcDelay = 1000
+				}
+				delay = time.Duration(calcDelay) * time.Millisecond
+			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+				delay = 20 * time.Millisecond
+			}
+			// 10x faster for dry run testing
+			time.Sleep(delay / 10)
 		}
 		
 		_ = a.logPort.WriteLogEntry(entry)
@@ -456,12 +505,22 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 		if execErr == nil {
 			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
 				filesCopied++
+				bytesCopied += item.SizeBytes
 			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
 				filesDeleted++
+				bytesDeleted += item.SizeBytes
 			}
 		}
 		
-		// TODO: emit Wails event to frontend so UI can show progress
+		runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+			"processed_items": processedItems,
+			"total_items":     totalItems,
+			"processed_bytes": processedBytes,
+			"total_bytes":     totalBytes,
+			"current_file":    item.RelativePath,
+			"action":          item.ChosenAction,
+			"error":           errorStr,
+		})
 	}
 
 	opts := port.ExecuteOptions{
@@ -473,7 +532,17 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 	source, _ := a.storageFactory.CreateAdapter("local")
 	dest, _ := a.storageFactory.CreateAdapter("local")
 
-	execErr := a.syncEngine.Execute(a.ctx, source, dest, items, opts)
+	syncCtx, cancel := context.WithCancel(a.ctx)
+	a.syncMu.Lock()
+	a.syncCancel = cancel
+	a.syncMu.Unlock()
+	
+	execErr := a.syncEngine.Execute(syncCtx, source, dest, items, opts)
+	
+	a.syncMu.Lock()
+	a.syncCancel = nil
+	a.syncMu.Unlock()
+	cancel()
 
 	// Finalize SyncLog
 	finishedAt := time.Now()
@@ -483,23 +552,37 @@ func (a *App) Sync(previewID string, dryRun bool) (string, error) {
 	syncLog.FilesDeleted = filesDeleted
 	
 	if execErr != nil {
-		syncLog.Status = "error"
-		syncLog.ErrorMessage = execErr.Error()
+		if errors.Is(execErr, context.Canceled) {
+			syncLog.Status = "cancelled"
+		} else {
+			syncLog.Status = "error"
+			syncLog.ErrorMessage = execErr.Error()
+		}
 	} else {
 		syncLog.Status = "success"
 	}
 	
 	_ = a.logPort.UpdateSyncLog(syncLog)
 
-	if execErr != nil {
-		return "", fmt.Errorf("sync execution failed: %v", execErr)
+	if execErr != nil && !errors.Is(execErr, context.Canceled) {
+		return nil, fmt.Errorf("sync execution failed: %v", execErr)
 	}
 
 	// Clean up session from DB
 	_ = a.statePort.DeletePreview(previewID)
 
-	if dryRun {
-		return "Dry run simulation completed successfully", nil
+	summary := &SyncSummary{
+		FilesCopied:      filesCopied,
+		FilesDeleted:     filesDeleted,
+		BytesCopied:      bytesCopied,
+		BytesDeleted:     bytesDeleted,
+		TotalItems:       totalItems,
+		TotalBytes:       totalBytes,
+		FilesScanned:     filesScanned,
+		FilesUnprocessed: totalItems - processedItems,
+		BytesUnprocessed: totalBytes - processedBytes,
+		Status:           syncLog.Status,
+		IsDryRun:         dryRun,
 	}
-	return "Sync completed successfully", nil
+	return summary, nil
 }

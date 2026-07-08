@@ -125,6 +125,40 @@ export namespace main {
 	        this.size_bytes = source["size_bytes"];
 	    }
 	}
+	export class SyncSummary {
+	    files_copied: number;
+	    files_deleted: number;
+	    bytes_copied: number;
+	    bytes_deleted: number;
+	    total_items: number;
+	    total_bytes: number;
+	    files_unprocessed: number;
+	    bytes_unprocessed: number;
+	    files_scanned: number;
+	    status: string;
+	    error_message?: string;
+	    is_dry_run: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.files_copied = source["files_copied"];
+	        this.files_deleted = source["files_deleted"];
+	        this.bytes_copied = source["bytes_copied"];
+	        this.bytes_deleted = source["bytes_deleted"];
+	        this.total_items = source["total_items"];
+	        this.total_bytes = source["total_bytes"];
+	        this.files_unprocessed = source["files_unprocessed"];
+	        this.bytes_unprocessed = source["bytes_unprocessed"];
+	        this.files_scanned = source["files_scanned"];
+	        this.status = source["status"];
+	        this.error_message = source["error_message"];
+	        this.is_dry_run = source["is_dry_run"];
+	    }
+	}
 
 }
 

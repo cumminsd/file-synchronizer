@@ -1,12 +1,15 @@
 <script>
-  import { onMount } from 'svelte';
-  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
+  import { onMount, onDestroy } from 'svelte';
+  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
+  import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2 } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import AlertModal from './AlertModal.svelte';
+  import SyncProgressModal from './SyncProgressModal.svelte';
+  import SyncSummaryModal from './SyncSummaryModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -17,6 +20,9 @@
   let isScanning = false;
   let isSyncing = false;
   let syncComplete = false;
+  let syncProgress = null;
+  let syncSummary = null;
+  let showSummaryModal = false;
   
   // Scan Results Filters
   let searchQuery = '';
@@ -88,8 +94,18 @@
     // Apply initial theme
     updateTheme();
     
+    
     // Load catalogs
     await loadCatalogs();
+
+    // Listen for sync progress events
+    EventsOn("sync_progress", (data) => {
+      syncProgress = data;
+    });
+  });
+
+  onDestroy(() => {
+    EventsOff("sync_progress");
   });
 
   async function loadCatalogs() {
@@ -183,13 +199,30 @@
     }
   }
 
+  async function handleCancelSync() {
+    try {
+      await CancelSync();
+    } catch(e) {
+      console.error("Failed to cancel sync", e);
+    }
+  }
+
   async function startSync() {
     if (!currentSessionId) return;
     
     isSyncing = true;
+    syncProgress = {
+      processed_items: 0,
+      total_items: scanResults.length,
+      current_file: '',
+      action: '',
+      error: ''
+    };
+    
     try {
-      await Sync(currentSessionId, isDryRun);
+      syncSummary = await Sync(currentSessionId, isDryRun);
       syncComplete = true;
+      showSummaryModal = true;
       scanResults = [];
       currentSessionId = null;
     } catch (e) {
@@ -321,6 +354,19 @@
   title={alertDialog.title} 
   message={alertDialog.message} 
   on:close={() => alertDialog.show = false} 
+/>
+
+<SyncProgressModal
+  show={isSyncing}
+  data={syncProgress || {}}
+  isDryRun={isDryRun}
+  on:cancel={handleCancelSync}
+/>
+
+<SyncSummaryModal
+  show={showSummaryModal}
+  summary={syncSummary}
+  on:close={() => showSummaryModal = false}
 />
 
 <div id="app">

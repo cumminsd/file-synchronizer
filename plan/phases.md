@@ -77,13 +77,14 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Implement catalog-level filter evaluation (merged with mapping-level filters)
 - [ ] Implement `SyncEngine` (preview generation and execution for local mappings)
   - [ ] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
-  - [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
-  - [ ] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
-  - [ ] Per-file error handling: wrap each file op; on failure record an `error` log entry with context, increment `files_errored`, and proceed to the next file — never silently skip (C2)
-  - [ ] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
-  - [ ] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
-  - [ ] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
-  - [ ] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
+	- [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
+	- [ ] During file copies, wrap IO streams with `io.TeeReader` (or similar `ProgressReader`) to emit chunk-level progress updates for smooth UI rendering during large files
+	- [ ] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
+	- [ ] Per-file error handling: wrap each file op; on failure record an `error` log entry with context, increment `files_errored`, and proceed to the next file — never silently skip (C2)
+	- [ ] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
+	- [ ] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
+	- [ ] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
+	- [ ] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
 - [ ] One-way sync (source → dest) with deletes
 - [ ] One-way sync (dest → source) with deletes
 - [ ] Unit tests for compare engine
