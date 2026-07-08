@@ -128,13 +128,13 @@ func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, e
 }
 
 func (a *StateAdapter) GetMapping(id int64) (*port.Mapping, error) {
-	query := `SELECT id, catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy 
+	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy 
 	          FROM mapping 
 	          WHERE id = ?`
 	
 	row := a.db.QueryRow(query, id)
 	var m port.Mapping
-	err := row.Scan(&m.ID, &m.CatalogID, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy)
+	err := row.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("mapping not found")

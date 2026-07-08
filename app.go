@@ -123,6 +123,7 @@ type FilterRuleDTO struct {
 
 type PreviewItemDTO struct {
 	ID             int64  `json:"id"`
+	MappingName    string `json:"mapping_name"`
 	RelativePath   string `json:"relative_path"`
 	Status         string `json:"status"`
 	ProposedAction string `json:"proposed_action"`
@@ -370,7 +371,7 @@ func (a *App) SetSetting(key, value string) error {
 
 // GetScanResults returns the result of a preview session.
 func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
-	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000)
+	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000000)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get preview items: %v", err)
 	}
@@ -378,15 +379,28 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 		return nil, fmt.Errorf("preview session not found or expired")
 	}
 
+	mappingNames := make(map[int64]string)
+
 	dtos := make([]PreviewItemDTO, 0, len(items))
-	for i, item := range items {
+	for i, it := range items {
+		name, exists := mappingNames[it.MappingID]
+		if !exists {
+			if m, err := a.statePort.GetMapping(it.MappingID); err == nil {
+				name = m.Name
+			} else {
+				name = fmt.Sprintf("Mapping %d", it.MappingID)
+			}
+			mappingNames[it.MappingID] = name
+		}
+		
 		dtos = append(dtos, PreviewItemDTO{
 			ID:             int64(i + 1),
-			RelativePath:   item.RelativePath,
-			Status:         item.Status,
-			ProposedAction: item.ProposedAction,
-			ChosenAction:   item.ChosenAction,
-			SizeBytes:      item.SizeBytes,
+			MappingName:    name,
+			RelativePath:   it.RelativePath,
+			Status:         it.Status,
+			ProposedAction: it.ProposedAction,
+			ChosenAction:   it.ChosenAction,
+			SizeBytes:      it.SizeBytes,
 		})
 	}
 	return dtos, nil

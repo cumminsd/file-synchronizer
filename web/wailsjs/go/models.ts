@@ -105,6 +105,7 @@ export namespace main {
 	}
 	export class PreviewItemDTO {
 	    id: number;
+	    mapping_name: string;
 	    relative_path: string;
 	    status: string;
 	    proposed_action: string;
@@ -118,6 +119,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.mapping_name = source["mapping_name"];
 	        this.relative_path = source["relative_path"];
 	        this.status = source["status"];
 	        this.proposed_action = source["proposed_action"];

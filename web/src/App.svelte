@@ -2,6 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
+  import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2 } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
@@ -26,14 +27,91 @@
   
   // Scan Results Filters
   let searchQuery = '';
-  let statusFilter = 'all';
+  let statusFilter = 'changed';
 
   $: filteredResults = scanResults.filter(item => {
     const matchesSearch = item.relative_path.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
+    let matchesStatus = true;
+    if (statusFilter === 'changed') {
+      matchesStatus = item.status !== 'unchanged';
+    } else if (statusFilter !== 'all') {
+      matchesStatus = item.status === statusFilter;
+    }
     return matchesSearch && matchesStatus;
   });
+
+  let virtualListEl;
+  $: virtualizer = createVirtualizer({
+    count: filteredResults.length,
+    getScrollElement: () => virtualListEl,
+    estimateSize: () => 36, // compact row height
+    overscan: 20,
+  });
   
+  
+  // Selection State
+  let selectedIndices = new Set();
+  let lastSelectedIndex = null;
+  let currentFilteredLength = 0;
+  
+  // Clear selection when filters change
+  $: {
+    if (filteredResults.length !== currentFilteredLength) {
+        selectedIndices = new Set();
+        lastSelectedIndex = null;
+        currentFilteredLength = filteredResults.length;
+    }
+  }
+
+  function handleRowClick(event, index) {
+    if (event.target.tagName === 'SELECT' || event.target.tagName === 'OPTION' || event.target.tagName === 'INPUT') return;
+
+    if (event.shiftKey && lastSelectedIndex !== null) {
+      const start = Math.min(lastSelectedIndex, index);
+      const end = Math.max(lastSelectedIndex, index);
+      
+      if (!event.ctrlKey && !event.metaKey) {
+        selectedIndices.clear();
+      }
+      
+      for (let i = start; i <= end; i++) {
+        selectedIndices.add(i);
+      }
+    } else {
+      if (selectedIndices.has(index)) {
+        selectedIndices.delete(index);
+      } else {
+        selectedIndices.add(index);
+      }
+      lastSelectedIndex = index;
+    }
+    
+    selectedIndices = new Set(selectedIndices);
+  }
+
+  function toggleAllSelection() {
+    if (selectedIndices.size === filteredResults.length && filteredResults.length > 0) {
+      selectedIndices = new Set();
+    } else {
+      selectedIndices = new Set(filteredResults.map((_, i) => i));
+    }
+    lastSelectedIndex = null;
+  }
+  
+  function applyBulkAction(event) {
+    const action = event.target.value;
+    if (!action) return;
+    
+    for (const idx of selectedIndices) {
+      if (filteredResults[idx].status !== 'conflict' || action === 'copy_to_dest' || action === 'copy_to_source' || action === 'ignore') {
+        filteredResults[idx].chosen_action = action;
+      }
+    }
+    
+    scanResults = scanResults; 
+    event.target.value = ""; 
+  }
+
   // Modals state
   
   let showCatalogModal = false;
@@ -239,6 +317,14 @@
     if (status === 'conflict') return 'status-conflict';
     if (status === 'deleted') return 'status-deleted';
     return '';
+  }
+
+  function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
 
   async function handleCatalogSave(event) {
@@ -508,7 +594,8 @@
                   style="width: 100%; padding-left: 36px; height: 36px;"
                 />
               </div>
-              <select class="select-input" bind:value={statusFilter} style="height: 36px;">
+              <select class="select-input" bind:value={statusFilter} style="height: 36px; padding-top: 0; padding-bottom: 0;">
+                <option value="changed">Changed (New/Mod/Del)</option>
                 <option value="all">All Items</option>
                 <option value="new">New</option>
                 <option value="modified">Modified</option>
@@ -528,38 +615,87 @@
             </div>
           </div>
           
-          <div class="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>State</th>
-                  <th>File Path</th>
-                  <th>Size</th>
-                  <th>Planned Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each filteredResults as item}
-                  <tr>
-                    <td>
-                      <span class="status-badge {getStatusClass(item.status)}">
+          <div style="display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;">
+            {#if selectedIndices.size > 0}
+              <div style="background: rgba(var(--accent-base-rgb, 59, 130, 246), 0.1); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color);">
+                <div style="font-weight: 600; color: var(--accent-base); font-size: 0.85rem;">
+                  {selectedIndices.size} items selected
+                </div>
+                <div>
+                  <select class="select-input" on:change={applyBulkAction} style="height: 28px; padding: 0 8px; font-size: 0.8rem; border-color: var(--accent-base);">
+                    <option value="">Set action for selected...</option>
+                    <option value="copy_to_dest">Copy to Dest</option>
+                    <option value="copy_to_source">Copy to Source</option>
+                    <option value="delete_dest">Delete Dest</option>
+                    <option value="delete_source">Delete Source</option>
+                    <option value="ignore">Ignore</option>
+                  </select>
+                </div>
+              </div>
+            {/if}
+
+            <div style="display: flex; padding: 8px 16px; border-bottom: 1px solid var(--border-color); font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; background: rgba(var(--bg-surface), 0.95); z-index: 10;">
+              <div style="width: 32px;">
+                <input type="checkbox" 
+                       checked={selectedIndices.size > 0 && selectedIndices.size === filteredResults.length}
+                       on:click={toggleAllSelection} />
+              </div>
+              <div style="width: 100px;">State</div>
+              <div style="flex: 1;">File Path</div>
+              <div style="width: 100px; text-align: right;">Size</div>
+              <div style="width: 160px; text-align: right; padding-right: 16px;">Planned Action</div>
+            </div>
+            
+            <div bind:this={virtualListEl} style="overflow-y: auto; flex: 1;">
+              <div style="height: {$virtualizer.getTotalSize()}px; width: 100%; position: relative;">
+                {#each $virtualizer.getVirtualItems() as virtualRow (virtualRow.index)}
+                  {@const item = filteredResults[virtualRow.index]}
+                  <div 
+                    on:click={(e) => handleRowClick(e, virtualRow.index)}
+                    on:keydown={(e) => { if(e.key === 'Enter') handleRowClick(e, virtualRow.index); }}
+                    role="button"
+                    tabindex="0"
+                    style="position: absolute; top: 0; left: 0; width: 100%; height: {virtualRow.size}px; transform: translateY({virtualRow.start}px); display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--border-color); box-sizing: border-box; background: {selectedIndices.has(virtualRow.index) ? 'rgba(var(--accent-base-rgb, 59, 130, 246), 0.1)' : 'var(--bg-surface)'}; cursor: pointer; user-select: none;"
+                  >
+                    
+                    <div style="width: 32px;">
+                      <input type="checkbox" 
+                             checked={selectedIndices.has(virtualRow.index)}
+                             on:change={(e) => {
+                               if (e.target.checked) selectedIndices.add(virtualRow.index);
+                               else selectedIndices.delete(virtualRow.index);
+                               selectedIndices = new Set(selectedIndices);
+                               lastSelectedIndex = virtualRow.index;
+                             }} />
+                    </div>
+                    
+                    <div style="width: 100px;">
+                      <span class="status-badge {getStatusClass(item.status)}" style="padding: 2px 6px; font-size: 0.7rem;">
                         {item.status}
                       </span>
-                    </td>
-                    <td style="font-weight: 500; color: var(--text-primary);">{item.relative_path}</td>
-                    <td style="color: var(--text-secondary);">
-                      {(item.size_bytes / 1024).toFixed(1)} KB
-                    </td>
-                    <td>
+                    </div>
+                    
+                    <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden;" title={item.relative_path}>
+                      <div style="font-weight: 500; font-size: 0.85rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        <span style="color: var(--text-muted); margin-right: 6px; font-size: 0.8rem; font-weight: 400;">[{item.mapping_name}]</span>
+                        {item.relative_path}
+                      </div>
+                    </div>
+                    
+                    <div style="width: 100px; color: var(--text-secondary); text-align: right; font-size: 0.85rem;">
+                      {formatBytes(item.size_bytes)}
+                    </div>
+                    
+                    <div style="width: 160px; text-align: right; padding-left: 16px;">
                       {#if item.status === 'conflict'}
-                        <select class="action-select" style="border-color: var(--warning-base);">
+                        <select class="action-select" bind:value={item.chosen_action} style="border-color: var(--warning-base); width: 100%; height: 28px; padding: 0 8px; font-size: 0.8rem; margin: 0;">
                           <option disabled selected>Resolve Conflict...</option>
                           <option value="copy_to_dest">Overwrite Destination</option>
                           <option value="copy_to_source">Overwrite Source</option>
                           <option value="ignore">Ignore</option>
                         </select>
                       {:else}
-                        <select class="action-select" bind:value={item.chosen_action}>
+                        <select class="action-select" bind:value={item.chosen_action} style="width: 100%; height: 28px; padding: 0 8px; font-size: 0.8rem; margin: 0;">
                           <option value="copy_to_dest">Copy to Dest</option>
                           <option value="copy_to_source">Copy to Source</option>
                           <option value="delete_dest">Delete Dest</option>
@@ -567,11 +703,11 @@
                           <option value="ignore">Ignore</option>
                         </select>
                       {/if}
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 {/each}
-              </tbody>
-            </table>
+              </div>
+            </div>
           </div>
         </div>
       {:else}
