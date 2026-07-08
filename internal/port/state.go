@@ -26,6 +26,7 @@ type Mapping struct {
 type FilterRule struct {
 	ID          int64
 	MappingID   *int64
+	CatalogID   *int64
 	Mode        string
 	Pattern     string
 	Kind        string
@@ -74,7 +75,9 @@ type StatePort interface {
 
 	// Filter management
 	GetGlobalExcludes() ([]FilterRule, error)
+	GetFiltersForCatalog(catalogID int64) ([]FilterRule, error)
 	GetFiltersForMapping(mappingID int64) ([]FilterRule, error)
+	SaveFiltersForCatalog(catalogID int64, filters []FilterRule) error
 	SaveFiltersForMapping(mappingID int64, filters []FilterRule) error
 
 	// File State management

@@ -22,9 +22,10 @@
 
   let showFilterHelp = false;
 
-  let wasShowing = false;
-  $: if (show !== wasShowing) {
-    if (show) {
+  $: onShowChange(show);
+
+  function onShowChange(isVisible) {
+    if (isVisible) {
       if (mapping) {
         formData = JSON.parse(JSON.stringify(mapping));
         if (!formData.filters) {
@@ -44,7 +45,6 @@
         };
       }
     }
-    wasShowing = show;
   }
 
   function addFilter() {

@@ -1,25 +1,5 @@
 export namespace main {
 	
-	export class CatalogDTO {
-	    id: number;
-	    name: string;
-	    description: string;
-	    sync_mode: string;
-	    case_sensitivity: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new CatalogDTO(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.description = source["description"];
-	        this.sync_mode = source["sync_mode"];
-	        this.case_sensitivity = source["case_sensitivity"];
-	    }
-	}
 	export class FilterRuleDTO {
 	    mode: string;
 	    kind: string;
@@ -36,9 +16,51 @@ export namespace main {
 	        this.pattern = source["pattern"];
 	    }
 	}
+	export class CatalogDTO {
+	    id: number;
+	    name: string;
+	    description: string;
+	    sync_mode: string;
+	    case_sensitivity: string;
+	    filters: FilterRuleDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.sync_mode = source["sync_mode"];
+	        this.case_sensitivity = source["case_sensitivity"];
+	        this.filters = this.convertValues(source["filters"], FilterRuleDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class MappingDTO {
 	    id: number;
 	    catalog_id: number;
+	    name: string;
 	    source_type: string;
 	    source_path: string;
 	    destination_type: string;
@@ -54,6 +76,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.catalog_id = source["catalog_id"];
+	        this.name = source["name"];
 	        this.source_type = source["source_type"];
 	        this.source_path = source["source_path"];
 	        this.destination_type = source["destination_type"];

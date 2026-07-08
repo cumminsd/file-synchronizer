@@ -147,13 +147,19 @@ func (a *StateAdapter) GetMapping(id int64) (*port.Mapping, error) {
 // -- Filter Management --
 
 func (a *StateAdapter) GetGlobalExcludes() ([]port.FilterRule, error) {
-	query := `SELECT id, mapping_id, mode, pattern, kind, description, enabled, sort_order 
-	          FROM filter_rule WHERE mapping_id IS NULL ORDER BY sort_order ASC`
+	query := `SELECT id, mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order 
+	          FROM filter_rule WHERE mapping_id IS NULL AND catalog_id IS NULL ORDER BY sort_order ASC`
 	return a.queryFilters(query)
 }
 
+func (a *StateAdapter) GetFiltersForCatalog(catalogID int64) ([]port.FilterRule, error) {
+	query := `SELECT id, mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order 
+	          FROM filter_rule WHERE catalog_id = ? ORDER BY sort_order ASC`
+	return a.queryFilters(query, catalogID)
+}
+
 func (a *StateAdapter) GetFiltersForMapping(mappingID int64) ([]port.FilterRule, error) {
-	query := `SELECT id, mapping_id, mode, pattern, kind, description, enabled, sort_order 
+	query := `SELECT id, mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order 
 	          FROM filter_rule WHERE mapping_id = ? ORDER BY sort_order ASC`
 	return a.queryFilters(query, mappingID)
 }
@@ -168,7 +174,7 @@ func (a *StateAdapter) queryFilters(query string, args ...interface{}) ([]port.F
 	var filters []port.FilterRule
 	for rows.Next() {
 		var f port.FilterRule
-		if err := rows.Scan(&f.ID, &f.MappingID, &f.Mode, &f.Pattern, &f.Kind, &f.Description, &f.Enabled, &f.SortOrder); err != nil {
+		if err := rows.Scan(&f.ID, &f.MappingID, &f.CatalogID, &f.Mode, &f.Pattern, &f.Kind, &f.Description, &f.Enabled, &f.SortOrder); err != nil {
 			return nil, err
 		}
 		filters = append(filters, f)
@@ -190,18 +196,50 @@ func (s *StateAdapter) SaveFiltersForMapping(mappingID int64, filters []port.Fil
 	}
 
 	// Insert new
-	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		tx.Rollback()
-		return fmt.Errorf("failed to prepare insert statement: %w", err)
+		return fmt.Errorf("failed to prepare statement: %w", err)
 	}
 	defer stmt.Close()
 
 	for i, f := range filters {
-		_, err := stmt.Exec(mappingID, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
+		_, err := stmt.Exec(mappingID, nil, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
 		if err != nil {
 			tx.Rollback()
-			return fmt.Errorf("failed to insert filter rule: %w", err)
+			return fmt.Errorf("failed to insert filter: %w", err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+// SaveFiltersForCatalog deletes all existing filters for a catalog and inserts the new ones.
+func (s *StateAdapter) SaveFiltersForCatalog(catalogID int64, filters []port.FilterRule) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	
+	// Delete existing
+	if _, err := tx.Exec(`DELETE FROM filter_rule WHERE catalog_id = ?`, catalogID); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete existing filters: %w", err)
+	}
+
+	// Insert new
+	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to prepare statement: %w", err)
+	}
+	defer stmt.Close()
+
+	for i, f := range filters {
+		_, err := stmt.Exec(nil, catalogID, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("failed to insert filter: %w", err)
 		}
 	}
 

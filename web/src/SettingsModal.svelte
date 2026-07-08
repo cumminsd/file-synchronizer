@@ -8,7 +8,6 @@
   const dispatch = createEventDispatcher();
 
   let logRetention = 50;
-  let globalExcludes = '';
 
   $: if (show) {
     loadSettings();
@@ -18,9 +17,6 @@
     try {
       const retention = await GetSetting('app.logRetention');
       if (retention) logRetention = parseInt(retention, 10);
-
-      const excludes = await GetSetting('app.globalExcludes');
-      if (excludes) globalExcludes = excludes;
     } catch (err) {
       console.error("Failed to load settings:", err);
     }
@@ -29,7 +25,6 @@
   async function handleSave() {
     try {
       await SetSetting('app.logRetention', logRetention.toString());
-      await SetSetting('app.globalExcludes', globalExcludes);
       
       dispatch('save');
     } catch (err) {
@@ -67,18 +62,6 @@
             />
             <span style="color: var(--text-secondary); font-size: 14px;">runs per catalog</span>
           </div>
-        </div>
-
-        <div class="form-group">
-          <label for="global-excludes">Global Excludes (one per line)</label>
-          <textarea 
-            id="global-excludes" 
-            class="text-input" 
-            bind:value={globalExcludes} 
-            placeholder="**/node_modules/**&#10;**/.DS_Store&#10;**/Thumbs.db"
-            rows="5"
-            style="resize: vertical; font-family: monospace;"
-          ></textarea>
         </div>
       </div>
 

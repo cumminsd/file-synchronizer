@@ -17,7 +17,7 @@ func NewSyncEngine() *SyncEngine {
 }
 
 // Scan compares the source and destination storage and returns a list of PreviewItems
-func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping) ([]port.PreviewItem, error) {
+func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule) ([]port.PreviewItem, error) {
 	// A real implementation would walk both trees concurrently and merge the results.
 	// For now, we will do a simplified memory-hungry version for the test.
 	

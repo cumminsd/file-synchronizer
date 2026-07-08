@@ -104,6 +104,9 @@ var Migrations = []string{
 	`
 	ALTER TABLE mapping ADD COLUMN name TEXT NOT NULL DEFAULT 'Unnamed Mapping';
 	`,
+	`
+	ALTER TABLE filter_rule ADD COLUMN catalog_id INTEGER REFERENCES catalog(id) ON DELETE CASCADE;
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.

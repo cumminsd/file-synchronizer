@@ -42,8 +42,8 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] `sync_log_entry` includes `mapping_id` FK (C1)
   - [ ] `sync_log.files_errored INTEGER NOT NULL DEFAULT 0`; `sync_log.status` enum: `completed` | `completed_with_errors` | `stopped` | `errored` (C2)
   - [ ] `sync_log_entry.action` includes `error` value; `detail` column carries error message + context (C2)
-  - [ ] Single `filter_rule` table for both mapping filters and global excludes (R3): `mapping_id` FK **nullable** (NULL = global), `mode` (`include`|`exclude`), `pattern`, `kind` (`dir_anywhere`|`glob`|`anchored_path`), `description`, `enabled`, `sort_order`; CHECK `mapping_id IS NULL ⇒ mode = 'exclude'`
-  - [ ] Seed default global excludes on first launch as `filter_rule` rows with `mapping_id = NULL` (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) (R3)
+  - [x] Single `filter_rule` table for both mapping filters and catalog-level filters (R3): `mapping_id` FK **nullable**, `catalog_id` FK **nullable**, `mode` (`include`|`exclude`), `pattern`, `kind` (`dir_anywhere`|`glob`|`anchored_path`), `description`, `enabled`, `sort_order`
+  - [ ] Seed default catalog-level excludes on first launch as `filter_rule` rows with `catalog_id` set (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) (R3)
   - [ ] `catalog.case_sensitivity` column: `sensitive` | `insensitive`, default `sensitive` (S6)
   - [ ] `mapping.comparison_strategy` column: `size_and_date` | `checksum` (R2, R4)
   - [ ] `preview_item` staging table keyed by `preview_id` (S1)
@@ -68,13 +68,13 @@ These are not phases — they run throughout and are listed here so they are not
 - [ ] Implement `CompareEngine` (two strategies: `size_and_date` — differs if size OR mtime differ; `checksum`) (R4)
   - [ ] Mtime comparisons use UTC with a 2-second tolerance window to cover FAT granularity; times within tolerance are treated as equal (S3)
   - [ ] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the mapping's strategy is `checksum` (or a server hash is freely available) (S4)
-- [ ] Implement `FilterEngine`
-  - [ ] Build predicates **per mapping** from one `filter_rule` query: global rows (`mapping_id IS NULL`) + that mapping's rows (S6, R3)
+- [~] Implement `FilterEngine`
+  - [x] Build predicates **per mapping** from `filter_rule` queries: catalog-level rows (`catalog_id` match) + that mapping's rows (`mapping_id` match) (S6, R3)
   - [ ] At mapping start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
   - [ ] Expose `ShouldDescend` predicate from the two prunable sets, passed into `StoragePort.Walk` (S6)
   - [ ] Honor `catalog.case_sensitivity`; use case-folded set keys when `insensitive` (S6)
   - [ ] Filters scope deletes: any file out of scope is invisible to delete logic and never deleted (C5)
-- [ ] Implement global exclude list evaluation (applied before mapping-level filters)
+- [x] Implement catalog-level filter evaluation (merged with mapping-level filters)
 - [ ] Implement `SyncEngine` (preview generation and execution for local mappings)
   - [ ] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
   - [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
@@ -132,6 +132,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
+  - [x] Includes a full-fledged "Global Catalog Filters" builder
 - [~] Edit Mapping / New Mapping modal
   - [x] Modals reliably render without blank state (fixed Svelte 3 reactivity race condition in `MappingModal.svelte`)
   - [x] Mapping state persistence issues resolved
@@ -140,7 +141,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
   - [ ] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
 - [x] Settings modal
-  - [x] Global excludes (same rule type, global scope; exclude-only) with type selector + enable toggle (S6, R3, R5)
+  - [x] Global excludes migrated from here to a full-fledged "Global Catalog Filters" builder in the Catalog Modal (S6, R3, R5)
   - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
   - [x] Appearance: dark / light / system theme (R7)
 - [ ] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)

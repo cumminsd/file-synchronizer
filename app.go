@@ -86,8 +86,9 @@ type CatalogDTO struct {
 	ID              int64  `json:"id"`
 	Name            string `json:"name"`
 	Description     string `json:"description"`
-	SyncMode        string `json:"sync_mode"`
-	CaseSensitivity string `json:"case_sensitivity"`
+	SyncMode        string          `json:"sync_mode"`
+	CaseSensitivity string          `json:"case_sensitivity"`
+	Filters         []FilterRuleDTO `json:"filters"`
 }
 
 type MappingDTO struct {
@@ -126,12 +127,27 @@ func (a *App) ListCatalogs() ([]CatalogDTO, error) {
 
 	dtos := make([]CatalogDTO, 0, len(catalogs))
 	for _, c := range catalogs {
+		dbFilters, err := a.statePort.GetFiltersForCatalog(c.ID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get catalog filters: %v", err)
+		}
+
+		filterDTOs := make([]FilterRuleDTO, 0, len(dbFilters))
+		for _, f := range dbFilters {
+			filterDTOs = append(filterDTOs, FilterRuleDTO{
+				Mode:    f.Mode,
+				Kind:    f.Kind,
+				Pattern: f.Pattern,
+			})
+		}
+
 		dtos = append(dtos, CatalogDTO{
 			ID:              c.ID,
 			Name:            c.Name,
 			Description:     c.Description,
 			SyncMode:        c.SyncMode,
 			CaseSensitivity: c.CaseSensitivity,
+			Filters:         filterDTOs,
 		})
 	}
 	return dtos, nil
@@ -153,11 +169,27 @@ func (a *App) SaveCatalog(dto CatalogDTO) (CatalogDTO, error) {
 			return dto, fmt.Errorf("failed to create catalog: %v", err)
 		}
 		dto.ID = id
+		c.ID = id
 	} else {
 		if err := a.statePort.UpdateCatalog(c); err != nil {
 			return dto, fmt.Errorf("failed to update catalog: %v", err)
 		}
 	}
+
+	// Save filters
+	filterRules := make([]port.FilterRule, 0, len(dto.Filters))
+	for _, f := range dto.Filters {
+		filterRules = append(filterRules, port.FilterRule{
+			CatalogID: &c.ID,
+			Mode:      f.Mode,
+			Pattern:   f.Pattern,
+			Kind:      f.Kind,
+		})
+	}
+	if err := a.statePort.SaveFiltersForCatalog(c.ID, filterRules); err != nil {
+		return dto, fmt.Errorf("failed to save catalog filters: %v", err)
+	}
+
 	return dto, nil
 }
 
@@ -299,7 +331,12 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		return "", fmt.Errorf("failed to create dest adapter: %v", err)
 	}
 
-	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping)
+	catalogFilters, _ := a.statePort.GetFiltersForCatalog(catalogID)
+	mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
+	
+	allFilters := append(catalogFilters, mappingFilters...)
+
+	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters)
 	if err != nil {
 		return "", fmt.Errorf("scan failed: %v", err)
 	}

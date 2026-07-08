@@ -3,7 +3,7 @@ package port
 import "context"
 
 type SyncUseCase interface {
-	Scan(ctx context.Context, source StoragePort, dest StoragePort, mapping Mapping) ([]PreviewItem, error)
+	Scan(ctx context.Context, source StoragePort, dest StoragePort, mapping Mapping, filters []FilterRule) ([]PreviewItem, error)
 	Execute(ctx context.Context, source StoragePort, dest StoragePort, items []PreviewItem, opts ExecuteOptions) error
 }
 
