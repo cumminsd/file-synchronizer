@@ -85,18 +85,20 @@ func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
 // -- Mapping Management --
 
 func (a *StateAdapter) CreateMapping(m port.Mapping) (int64, error) {
-	query := `INSERT INTO mapping (catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy) 
-			  VALUES (?, ?, ?, ?, ?, ?)`
-	res, err := a.db.Exec(query, m.CatalogID, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy)
+	query := `INSERT INTO mapping (catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?)`
+	result, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy)
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	return result.LastInsertId()
 }
 
 func (a *StateAdapter) UpdateMapping(m port.Mapping) error {
-	query := `UPDATE mapping SET source_type = ?, source_path = ?, destination_type = ?, destination_path = ?, comparison_strategy = ? WHERE id = ?`
-	_, err := a.db.Exec(query, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.ID)
+	query := `UPDATE mapping 
+	          SET catalog_id = ?, name = ?, source_type = ?, source_path = ?, destination_type = ?, destination_path = ?, comparison_strategy = ?
+	          WHERE id = ?`
+	_, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.ID)
 	return err
 }
 
@@ -106,7 +108,7 @@ func (a *StateAdapter) DeleteMapping(id int64) error {
 }
 
 func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, error) {
-	query := `SELECT id, catalog_id, source_type, source_path, destination_type, destination_path, comparison_strategy 
+	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy 
 	          FROM mapping WHERE catalog_id = ?`
 	rows, err := a.db.Query(query, catalogID)
 	if err != nil {
@@ -117,7 +119,7 @@ func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, e
 	var mappings []port.Mapping
 	for rows.Next() {
 		var m port.Mapping
-		if err := rows.Scan(&m.ID, &m.CatalogID, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy); err != nil {
+		if err := rows.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy); err != nil {
 			return nil, err
 		}
 		mappings = append(mappings, m)
@@ -172,6 +174,38 @@ func (a *StateAdapter) queryFilters(query string, args ...interface{}) ([]port.F
 		filters = append(filters, f)
 	}
 	return filters, nil
+}
+
+// SaveFiltersForMapping deletes all existing filters for a mapping and inserts the new ones.
+func (s *StateAdapter) SaveFiltersForMapping(mappingID int64, filters []port.FilterRule) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	
+	// Delete existing
+	if _, err := tx.Exec(`DELETE FROM filter_rule WHERE mapping_id = ?`, mappingID); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete existing filters: %w", err)
+	}
+
+	// Insert new
+	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to prepare insert statement: %w", err)
+	}
+	defer stmt.Close()
+
+	for i, f := range filters {
+		_, err := stmt.Exec(mappingID, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("failed to insert filter rule: %w", err)
+		}
+	}
+
+	return tx.Commit()
 }
 
 // -- File State Management --

@@ -38,6 +38,10 @@ export function SaveMapping(arg1) {
   return window['go']['main']['App']['SaveMapping'](arg1);
 }
 
+export function SelectDirectory() {
+  return window['go']['main']['App']['SelectDirectory']();
+}
+
 export function SetSetting(arg1, arg2) {
   return window['go']['main']['App']['SetSetting'](arg1, arg2);
 }

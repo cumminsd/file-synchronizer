@@ -9,8 +9,11 @@ import (
 
 // Open initializes the SQLite database connection, ensuring WAL mode and foreign keys are enabled.
 func Open(dbPath string) (*sql.DB, error) {
+	// Enable foreign keys at the driver level
+	dsn := dbPath + "?_fk=1"
+	
 	// Open the database
-	db, err := sql.Open("sqlite3", dbPath)
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -19,12 +22,6 @@ func Open(dbPath string) (*sql.DB, error) {
 	if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to enable WAL mode: %w", err)
-	}
-
-	// Enable foreign key constraints
-	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
 	return db, nil

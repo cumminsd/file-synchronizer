@@ -15,6 +15,7 @@ type Catalog struct {
 type Mapping struct {
 	ID                 int64
 	CatalogID          int64
+	Name               string
 	SourceType         string
 	SourcePath         string
 	DestinationType    string
@@ -74,6 +75,7 @@ type StatePort interface {
 	// Filter management
 	GetGlobalExcludes() ([]FilterRule, error)
 	GetFiltersForMapping(mappingID int64) ([]FilterRule, error)
+	SaveFiltersForMapping(mappingID int64, filters []FilterRule) error
 
 	// File State management
 	GetFileState(mappingID int64, side string, relativePath string) (*FileState, error)

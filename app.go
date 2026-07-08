@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	stdruntime "runtime"
+	"os"
 	"strconv"
 	"time"
 
@@ -59,7 +60,7 @@ func (a *App) startup(ctx context.Context) {
 		if y, err := strconv.Atoi(yStr); err == nil {
 			// Workaround: Linux/GTK window managers misinterpret WindowSetPosition,
 			// causing window drift. We skip restoring position on Linux to let the WM handle it.
-			if stdruntime.GOOS != "linux" {
+			if runtime.Environment(ctx).Platform != "linux" {
 				runtime.WindowSetPosition(ctx, x, y)
 			}
 		}
@@ -90,13 +91,21 @@ type CatalogDTO struct {
 }
 
 type MappingDTO struct {
-	ID                 int64  `json:"id"`
-	CatalogID          int64  `json:"catalog_id"`
-	SourceType         string `json:"source_type"`
-	SourcePath         string `json:"source_path"`
-	DestinationType    string `json:"destination_type"`
-	DestinationPath    string `json:"destination_path"`
-	ComparisonStrategy string `json:"comparison_strategy"`
+	ID                 int64           `json:"id"`
+	CatalogID          int64           `json:"catalog_id"`
+	Name               string          `json:"name"`
+	SourceType         string          `json:"source_type"`
+	SourcePath         string          `json:"source_path"`
+	DestinationType    string          `json:"destination_type"`
+	DestinationPath    string          `json:"destination_path"`
+	ComparisonStrategy string          `json:"comparison_strategy"`
+	Filters            []FilterRuleDTO `json:"filters"`
+}
+
+type FilterRuleDTO struct {
+	Mode    string `json:"mode"`
+	Kind    string `json:"kind"`
+	Pattern string `json:"pattern"`
 }
 
 type PreviewItemDTO struct {
@@ -166,24 +175,57 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 
 	dtos := make([]MappingDTO, 0, len(mappings))
 	for _, m := range mappings {
+		// Load filters
+		dbFilters, err := a.statePort.GetFiltersForMapping(m.ID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get filters for mapping %d: %v", m.ID, err)
+		}
+		
+		var filterDTOs []FilterRuleDTO
+		for _, f := range dbFilters {
+			filterDTOs = append(filterDTOs, FilterRuleDTO{
+				Mode:    f.Mode,
+				Kind:    f.Kind,
+				Pattern: f.Pattern,
+			})
+		}
+
 		dtos = append(dtos, MappingDTO{
 			ID:                 m.ID,
 			CatalogID:          m.CatalogID,
+			Name:               m.Name,
 			SourceType:         string(m.SourceType),
 			SourcePath:         m.SourcePath,
 			DestinationType:    string(m.DestinationType),
 			DestinationPath:    m.DestinationPath,
 			ComparisonStrategy: m.ComparisonStrategy,
+			Filters:            filterDTOs,
 		})
 	}
+	
+	dtosBytes, _ := json.Marshal(dtos)
+	debugLog(fmt.Sprintf("GetMappings END - Returning JSON: %s\n", string(dtosBytes)))
+	
 	return dtos, nil
+}
+
+// debugLog appends a string to debug.log
+func debugLog(msg string) {
+	f, err := os.OpenFile("debug.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err == nil {
+		f.WriteString(msg)
+		f.Close()
+	}
 }
 
 // SaveMapping creates or updates a mapping.
 func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
+	debugLog(fmt.Sprintf("SaveMapping START - DTO: %+v\n", dto))
+	fmt.Printf("SaveMapping called with ID=%d, Filters count=%d\n", dto.ID, len(dto.Filters))
 	m := port.Mapping{
 		ID:                 dto.ID,
 		CatalogID:          dto.CatalogID,
+		Name:               dto.Name,
 		SourceType:         dto.SourceType,
 		SourcePath:         dto.SourcePath,
 		DestinationType:    dto.DestinationType,
@@ -194,14 +236,37 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 	if m.ID == 0 {
 		id, err := a.statePort.CreateMapping(m)
 		if err != nil {
+			debugLog(fmt.Sprintf("CreateMapping error: %v\n", err))
 			return dto, fmt.Errorf("failed to create mapping: %v", err)
 		}
 		dto.ID = id
 	} else {
 		if err := a.statePort.UpdateMapping(m); err != nil {
+			debugLog(fmt.Sprintf("UpdateMapping error: %v\n", err))
 			return dto, fmt.Errorf("failed to update mapping: %v", err)
 		}
 	}
+
+	// Save filters
+	var rules []port.FilterRule
+	for _, f := range dto.Filters {
+		mappingID := dto.ID
+		rules = append(rules, port.FilterRule{
+			MappingID: &mappingID,
+			Mode:      f.Mode,
+			Kind:      f.Kind,
+			Pattern:   f.Pattern,
+		})
+	}
+	
+	debugLog(fmt.Sprintf("Saving %d filters for mapping %d\n", len(rules), dto.ID))
+
+	if err := a.statePort.SaveFiltersForMapping(dto.ID, rules); err != nil {
+		debugLog(fmt.Sprintf("SaveFiltersForMapping error: %v\n", err))
+		return dto, fmt.Errorf("failed to save filters: %v", err)
+	}
+
+	debugLog(fmt.Sprintf("SaveMapping END - Success ID: %d\n", dto.ID))
 	return dto, nil
 }
 
@@ -250,6 +315,19 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	}
 
 	return sessionID, nil
+}
+
+// SelectDirectory opens a native OS folder picker dialog and returns the selected path.
+// It returns an empty string if the user cancels.
+func (a *App) SelectDirectory() (string, error) {
+	opts := runtime.OpenDialogOptions{
+		Title: "Select Folder",
+	}
+	path, err := runtime.OpenDirectoryDialog(a.ctx, opts)
+	if err != nil {
+		return "", fmt.Errorf("failed to open directory dialog: %v", err)
+	}
+	return path, nil
 }
 
 // GetSetting retrieves an application setting from the database.

@@ -36,7 +36,8 @@ These are not phases — they run throughout and are listed here so they are not
 - [ ] Enable SQLite WAL mode on database open (S8)
 - [ ] Create `schema_migrations` table; implement forward-only, numbered migration runner that runs at startup before the app serves any request — migration failure is fatal (M1)
 - [ ] Resolve and inject `app.db` path from per-OS application-data directory at the composition root; tests pass a temp path (M1)
-- [ ] Create SQLite schema migrations (catalog, mapping, filter_rule, file_state, sync_log, sync_log_entry)
+- [~] Create SQLite schema migrations (catalog, mapping, filter_rule, file_state, sync_log, sync_log_entry)
+  - [x] Mapping table includes `name` column (added via SQL migration)
   - [ ] `file_state` includes `mapping_id` FK; uniqueness key is `(mapping_id, side, relative_path)` (C1)
   - [ ] `sync_log_entry` includes `mapping_id` FK (C1)
   - [ ] `sync_log.files_errored INTEGER NOT NULL DEFAULT 0`; `sync_log.status` enum: `completed` | `completed_with_errors` | `stopped` | `errored` (C2)
@@ -118,27 +119,30 @@ These are not phases — they run throughout and are listed here so they are not
 - [ ] OS application icon: author `build/appicon.png` (1024²); verify Wails generates `.icns` / `.ico` / Linux PNG variants (R9)
 - [x] Run Workspace (the single main view; opens to the last-used catalog; empty state auto-opens the New Catalog modal)
   - [x] Top bar: catalog selector, [Edit Catalog], [Settings], [History], [+ New Catalog], theme toggle
-  - [ ] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
+  - [~] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
+    - [x] Mapping Card UI displays clean summary with `name` and storage types (`Local Disk -> Local Disk`) instead of raw paths.
   - [ ] [Scan] disabled while a sync is running (one active sync at a time) (S8)
-- [ ] Scan Results (editable change list, replaces the main area after a scan)
-  - [ ] Filters: default **Changes**; categories All (incl. unchanged) / New / Modified / Deleted / Conflicts / Ignored; per-mapping grouping; virtual scrolling (10k+ rows) (R10)
-  - [ ] Path/filename search box, composes with the category filter (R10)
+- [x] Scan Results (editable change list, replaces the main area after a scan)
+  - [x] Filters: default **Changes**; categories All (incl. unchanged) / New / Modified / Deleted / Conflicts / Ignored; per-mapping grouping; virtual scrolling (10k+ rows) (R10)
+  - [x] Path/filename search box, composes with the category filter (R10)
   - [ ] Persist every **in-scope** file (incl. `no_change`) to `preview_item` so "All (incl. unchanged)" can list unchanged; excluded files never stored; disk-backed + paginated (R10)
   - [ ] Per-row status icon + action/direction icon (Lucide); deviation marker (⚑) (R9)
-  - [ ] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
+  - [x] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
   - [ ] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
   - [ ] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
 - [~] Edit Mapping / New Mapping modal
+  - [x] Modals reliably render without blank state (fixed Svelte 3 reactivity race condition in `MappingModal.svelte`)
+  - [x] Mapping state persistence issues resolved
   - [x] Endpoints (source/destination type + path + Browse picker)
   - [x] Comparison-strategy selector (`Size & Date` / `Checksum`); S3 size-only notice surfaced inline (R2, R4)
   - [ ] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
   - [ ] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
-- [ ] Settings modal
-  - [ ] Global excludes (same rule type, global scope; exclude-only) with type selector + enable toggle (S6, R3, R5)
-  - [ ] Sync log retention value (default keep-last-50 per catalog) (M3)
-  - [ ] Appearance: dark / light / system theme (R7)
+- [x] Settings modal
+  - [x] Global excludes (same rule type, global scope; exclude-only) with type selector + enable toggle (S6, R3, R5)
+  - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
+  - [x] Appearance: dark / light / system theme (R7)
 - [ ] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
 - [ ] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
 - [ ] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)

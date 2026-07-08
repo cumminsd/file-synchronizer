@@ -87,3 +87,9 @@ Follows standard Go project layout. All application code lives under `internal/`
 - Store plans in the `plan/` folder, not in Claude's internal memory
 - Use Mermaid for all architecture and flow diagrams
 - Update `plan/phases.md` as work progresses (mark items complete with `[x]`)
+
+## Recent Accomplishments
+- Fixed mapping state persistence issues.
+- Fixed Svelte 3 reactivity race conditions causing blank modal renders in `MappingModal.svelte`.
+- Extended the SQLite DB schema and mapping entities to include a `name` column using SQL migrations.
+- Refined the `App.svelte` UI to show mapping cards with a clean summary containing the `name` and storage types instead of raw paths.

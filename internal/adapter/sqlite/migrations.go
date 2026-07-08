@@ -92,14 +92,6 @@ var Migrations = []string{
 	);
 	`,
 	`
-	INSERT INTO filter_rule (mode, pattern, kind, description, sort_order) VALUES
-	('exclude', '**/.DS_Store', 'glob', 'macOS folder metadata', 1),
-	('exclude', '**/Thumbs.db', 'glob', 'Windows thumbnail cache', 2),
-	('exclude', '.git', 'dir_anywhere', 'Git repository data', 3),
-	('exclude', '.Trash', 'dir_anywhere', 'Trash folders', 4),
-	('exclude', '**/desktop.ini', 'glob', 'Windows folder configuration', 5);
-	`,
-	`
 	ALTER TABLE sync_log ADD COLUMN error_message TEXT NOT NULL DEFAULT '';
 	`,
 	`
@@ -108,6 +100,9 @@ var Migrations = []string{
 		value TEXT NOT NULL,
 		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
+	`,
+	`
+	ALTER TABLE mapping ADD COLUMN name TEXT NOT NULL DEFAULT 'Unnamed Mapping';
 	`,
 }
 

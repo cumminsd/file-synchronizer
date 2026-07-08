@@ -12,6 +12,13 @@ The backend follows a Hexagonal (Ports and Adapters) architecture:
   - `StateAdapter` and `LogAdapter` using SQLite (`internal/adapter/sqlite`)
   - `KeyringStore` using `github.com/zalando/go-keyring` (`internal/adapter/secret`)
 
+## Current Status & Recent Updates
+- **State Persistence:** Fixed mapping state persistence and SQLite updates.
+- **Database Schema:** Extended DB schema and Mapping entities with a `name` column via a SQL migration.
+- **UI Improvements:**
+  - Refined the `App.svelte` Mapping Card UI to display a clean summary with `name` and storage types (e.g., `Local Disk -> Local Disk`) instead of raw paths.
+  - Addressed a blank modal rendering issue by fixing a Svelte 3 reactivity race condition in `MappingModal.svelte`.
+
 ## Development
 
 To run in live development mode with the native desktop wrapper, use `task dev:desktop`.

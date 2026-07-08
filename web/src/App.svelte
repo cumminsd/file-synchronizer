@@ -4,6 +4,7 @@
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2 } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
+  import SettingsModal from './SettingsModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -15,12 +16,34 @@
   let isSyncing = false;
   let syncComplete = false;
   
+  // Scan Results Filters
+  let searchQuery = '';
+  let statusFilter = 'all';
+
+  $: filteredResults = scanResults.filter(item => {
+    const matchesSearch = item.relative_path.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+  
   // Modals state
+  let showDeleteConfirm = false;
+  let catalogToDelete = null;
+
+  function formatStorageType(type) {
+    if (!type) return 'Unknown';
+    if (type === 'local') return 'Local Disk';
+    if (type === 's3') return 'Amazon S3';
+    return type.charAt(0).toUpperCase() + type.slice(1);
+  }
+  
   let showCatalogModal = false;
   let editingCatalog = null;
   
   let showMappingModal = false;
   let editingMapping = null;
+
+  let showSettingsModal = false;
 
   let isDarkMode = true; // Default
   let isDryRun = true;   // Default
@@ -29,11 +52,17 @@
   onMount(async () => {
     // Load UI Preferences from Backend Database
     try {
-      const dbDarkMode = await GetSetting('ui.darkMode');
-      if (dbDarkMode !== "") isDarkMode = dbDarkMode === 'true';
-      
-      const dbDryRun = await GetSetting('ui.dryRun');
-      if (dbDryRun !== "") isDryRun = dbDryRun === 'true';
+      const theme = await GetSetting('ui.theme');
+      if (theme === 'system' || !theme) {
+        isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      } else {
+        isDarkMode = theme === 'dark';
+      }
+
+      const dryRun = await GetSetting('ui.dryRun');
+      if (dryRun !== undefined && dryRun !== '') {
+        isDryRun = dryRun === 'true';
+      }
     } catch (e) {
       console.error("Failed to load settings:", e);
     }
@@ -74,13 +103,17 @@
 
   function toggleTheme() {
     isDarkMode = !isDarkMode;
-    SetSetting('ui.darkMode', isDarkMode.toString());
+    SetSetting('ui.theme', isDarkMode ? 'dark' : 'light');
     updateTheme();
   }
 
   function toggleDryRun() {
     isDryRun = !isDryRun;
     SetSetting('ui.dryRun', isDryRun.toString());
+  }
+
+  function handleSettingsSave() {
+    showSettingsModal = false;
   }
 
   async function loadMappings(catalogId) {
@@ -92,6 +125,7 @@
       currentSessionId = null;
     } catch (e) {
       console.error(e);
+      alert("ERROR LOADING MAPPINGS: " + e);
     }
   }
 
@@ -176,8 +210,11 @@
   }
 
   async function handleMappingSave(event) {
+    const m = event.detail;
     try {
-      await SaveMapping(event.detail);
+      // Force the catalog ID to ensure it is never lost
+      m.catalog_id = selectedCatalogId;
+      await SaveMapping(m);
       showMappingModal = false;
       await loadMappings(selectedCatalogId);
     } catch (err) {
@@ -222,6 +259,12 @@
   on:save={handleMappingSave}
 />
 
+<SettingsModal
+  show={showSettingsModal}
+  on:close={() => showSettingsModal = false}
+  on:save={handleSettingsSave}
+/>
+
 <div id="app">
   <!-- Warning Banner for Dry Run -->
   {#if isDryRun}
@@ -245,7 +288,7 @@
       <button class="btn" on:click={openNewCatalogModal}><Plus size={16} /> New Catalog</button>
       <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Edit Catalog"><Edit2 size={16} /></button>
       <button class="btn-icon" on:click={handleDeleteCatalog} disabled={!selectedCatalogId} title="Delete Catalog" style="color: #e81123;"><Trash2 size={16} /></button>
-      <button class="btn"><Settings size={16} /> Settings</button>
+      <button class="btn" on:click={() => showSettingsModal = true}><Settings size={16} /> Settings</button>
     </div>
     
     <div class="topbar-right">
@@ -266,6 +309,7 @@
           <Moon size={20} />
         {/if}
       </button>
+
       <button class="btn">History</button>
     </div>
   </div>
@@ -284,18 +328,18 @@
       <div class="mapping-list">
         {#each mappings as m}
           <div class="mapping-card">
-            <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
-              <div class="mapping-path" style="word-break: break-all;">{m.source_path}</div>
+            <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: center;">
+              <div class="mapping-name" style="font-weight: 500; font-size: 0.95rem;">
+                {m.name || 'Unnamed Mapping'}
+              </div>
               <div style="display: flex; gap: 4px; flex-shrink: 0;">
-                <button class="btn-icon" style="padding: 2px;" on:click={() => openEditMappingModal(m)}><Edit2 size={14} /></button>
-                <button class="btn-icon" style="padding: 2px; color: #e81123;" on:click={() => handleDeleteMapping(m.id)}><Trash2 size={14} /></button>
+                <button class="btn-icon" style="padding: 4px;" title="Edit Mapping" on:click={() => openEditMappingModal(m)}><Edit2 size={16} /></button>
+                <button class="btn-icon" style="padding: 4px; color: #e81123;" title="Delete Mapping" on:click={() => handleDeleteMapping(m.id)}><Trash2 size={16} /></button>
               </div>
             </div>
-            <div class="mapping-dest">
-              <CornerDownRight size={14} color="var(--text-secondary)" />
-              {m.destination_path}
+            <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">
+              {formatStorageType(m.source_type)} → {formatStorageType(m.destination_type)}
             </div>
-            <div class="mapping-strategy">{m.comparison_strategy.replace(/_/g, ' ')}</div>
           </div>
         {/each}
         {#if mappings.length === 0}
@@ -344,9 +388,30 @@
             <div>
               <h2 style="margin: 0; font-size: 1.25rem;">Synchronization Plan</h2>
               <div style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 4px;">
-                Found {scanResults.length} items that require attention
+                Found {scanResults.length} items ({filteredResults.length} showing)
               </div>
             </div>
+            
+            <div style="display: flex; gap: 12px; flex: 1; max-width: 500px; margin: 0 24px;">
+              <div style="position: relative; flex: 1;">
+                <Search size={16} style="position: absolute; left: 10px; top: 10px; color: var(--text-muted);" />
+                <input 
+                  type="text" 
+                  class="text-input" 
+                  placeholder="Search files..." 
+                  bind:value={searchQuery}
+                  style="width: 100%; padding-left: 36px; height: 36px;"
+                />
+              </div>
+              <select class="select-input" bind:value={statusFilter} style="height: 36px;">
+                <option value="all">All Items</option>
+                <option value="new">New</option>
+                <option value="modified">Modified</option>
+                <option value="deleted">Deleted</option>
+                <option value="conflict">Conflicts</option>
+              </select>
+            </div>
+
             <div>
               <button class="btn btn-primary" on:click={startSync} disabled={isSyncing}>
                 {#if isSyncing}
@@ -369,7 +434,7 @@
                 </tr>
               </thead>
               <tbody>
-                {#each scanResults as item}
+                {#each filteredResults as item}
                   <tr>
                     <td>
                       <span class="status-badge {getStatusClass(item.status)}">

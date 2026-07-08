@@ -20,6 +20,8 @@ export function SaveCatalog(arg1:main.CatalogDTO):Promise<main.CatalogDTO>;
 
 export function SaveMapping(arg1:main.MappingDTO):Promise<main.MappingDTO>;
 
+export function SelectDirectory():Promise<string>;
+
 export function SetSetting(arg1:string,arg2:string):Promise<void>;
 
 export function Sync(arg1:string,arg2:boolean):Promise<string>;
