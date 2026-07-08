@@ -115,10 +115,11 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
   - [ ] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
   - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
+  - [x] Custom dark-themed `ConfirmModal.svelte` and `AlertModal.svelte` components replacing native browser dialogs, with unified error bubbling.
   - [ ] Add Lucide (`lucide-svelte`) icon set; define status + action icon mapping (icon + color, never color alone) (R9)
 - [ ] OS application icon: author `build/appicon.png` (1024²); verify Wails generates `.icns` / `.ico` / Linux PNG variants (R9)
-- [x] Run Workspace (the single main view; opens to the last-used catalog; empty state auto-opens the New Catalog modal)
-  - [x] Top bar: catalog selector, [Edit Catalog], [Settings], [History], [+ New Catalog], theme toggle
+- [x] Run Workspace (the single main view; opens to the last-used catalog persisted via backend; empty state auto-opens the New Catalog modal)
+  - [x] Top bar: catalog selector (grouped with "Catalog Settings" gear), [Settings], [History], [+ New Catalog], theme toggle
   - [~] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
     - [x] Mapping Card UI displays clean summary with `name` and storage types (`Local Disk -> Local Disk`) instead of raw paths.
   - [ ] [Scan] disabled while a sync is running (one active sync at a time) (S8)
@@ -133,6 +134,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
   - [x] Includes a full-fledged "Global Catalog Filters" builder
+  - [x] Includes "Delete Catalog" action button in the footer
 - [~] Edit Mapping / New Mapping modal
   - [x] Modals reliably render without blank state (fixed Svelte 3 reactivity race condition in `MappingModal.svelte`)
   - [x] Mapping state persistence issues resolved

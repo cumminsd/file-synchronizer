@@ -89,6 +89,10 @@ Follows standard Go project layout. All application code lives under `internal/`
 - Update `plan/phases.md` as work progresses (mark items complete with `[x]`)
 
 ## Recent Accomplishments
+- Replaced native browser dialogs with custom `ConfirmModal.svelte` and `AlertModal.svelte` dark-themed components, promisifying dialog state in `App.svelte`.
+- Updated child modals to use Svelte `dispatch('error')` events, bubbling up to `App.svelte` for a unified error UI.
+- Simplified the Top Bar by grouping the Catalog Dropdown with a "Catalog Settings" gear icon, and moved the "Delete Catalog" action to the footer of `CatalogModal.svelte`.
+- Implemented persistence for the selected catalog using the SQLite backend (`ui.lastSelectedCatalogId` setting) so the app automatically restores the previously selected catalog on restart.
 - Fixed mapping state persistence issues.
 - Fixed Svelte 3 reactivity race conditions causing blank modal renders in `MappingModal.svelte` and `CatalogModal.svelte` when adding filters.
 - Extended the SQLite DB schema and mapping entities to include a `name` column using SQL migrations, and updated the `filter_rule` table to support a `catalog_id` foreign key.

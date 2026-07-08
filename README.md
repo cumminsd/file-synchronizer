@@ -13,11 +13,17 @@ The backend follows a Hexagonal (Ports and Adapters) architecture:
   - `KeyringStore` using `github.com/zalando/go-keyring` (`internal/adapter/secret`)
 
 ## Current Status & Recent Updates
-- **State Persistence:** Fixed mapping state persistence and SQLite updates.
+- **State Persistence:** 
+  - Fixed mapping state persistence and SQLite updates.
+  - Implemented persistence for the selected catalog using the SQLite backend (`ui.lastSelectedCatalogId` setting) to automatically restore the previously selected catalog on restart.
 - **Database Schema:** 
   - Extended DB schema and Mapping entities with a `name` column via a SQL migration.
   - Updated the `filter_rule` table to support a `catalog_id` foreign key.
 - **UI Improvements:**
+  - Replaced native browser dialogs (alerts/confirms) with custom `ConfirmModal.svelte` and `AlertModal.svelte` dark-themed components.
+  - Promisified dialog state in `App.svelte` and globally replaced `confirm()` and `alert()` calls.
+  - Updated child modals (`CatalogModal`, `MappingModal`, `SettingsModal`) to bubble `dispatch('error')` events to `App.svelte` for a unified error UI.
+  - Simplified the Top Bar by grouping the Catalog Dropdown with a "Catalog Settings" gear icon, and moved the "Delete Catalog" action to a red-tinted button inside the footer of `CatalogModal.svelte`.
   - Refined the `App.svelte` Mapping Card UI to display a clean summary with `name` and storage types (e.g., `Local Disk -> Local Disk`) instead of raw paths.
   - Addressed a blank modal rendering issue by fixing a Svelte 3 reactivity race condition in `MappingModal.svelte` and `CatalogModal.svelte` where adding a filter (`addFilter`) would instantly wipe out the UI.
   - Migrated "Global Excludes" from a simple text area in Settings to a full-fledged "Global Catalog Filters" builder in the Catalog Modal.
