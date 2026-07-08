@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -33,6 +31,7 @@ type App struct {
 	storageFactory port.StorageFactory
 	syncCancel     context.CancelFunc
 	syncMu         sync.Mutex
+	isTest         bool
 }
 
 // NewApp creates a new App application struct
@@ -512,15 +511,17 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			}
 		}
 		
-		runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-			"processed_items": processedItems,
-			"total_items":     totalItems,
-			"processed_bytes": processedBytes,
-			"total_bytes":     totalBytes,
-			"current_file":    item.RelativePath,
-			"action":          item.ChosenAction,
-			"error":           errorStr,
-		})
+		if !a.isTest {
+			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+				"processed_items": processedItems,
+				"total_items":     totalItems,
+				"processed_bytes": processedBytes,
+				"total_bytes":     totalBytes,
+				"current_file":    item.RelativePath,
+				"action":          item.ChosenAction,
+				"error":           errorStr,
+			})
+		}
 	}
 
 	opts := port.ExecuteOptions{

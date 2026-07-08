@@ -10,7 +10,21 @@ import (
 // Open initializes the SQLite database connection, ensuring WAL mode and foreign keys are enabled.
 func Open(dbPath string) (*sql.DB, error) {
 	// Enable foreign keys at the driver level
-	dsn := dbPath + "?_fk=1"
+	dsn := dbPath
+	if len(dsn) > 0 {
+		hasQ := false
+		for _, c := range dsn {
+			if c == '?' {
+				hasQ = true
+				break
+			}
+		}
+		if hasQ {
+			dsn += "&_fk=1"
+		} else {
+			dsn += "?_fk=1"
+		}
+	}
 	
 	// Open the database
 	db, err := sql.Open("sqlite3", dsn)

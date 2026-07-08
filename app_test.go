@@ -28,6 +28,7 @@ func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter)
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	app := NewApp(statePort, logPort, syncEngine, storageFactory)
+	app.isTest = true
 	app.startup(context.Background())
 
 	return app, statePort, logPort
@@ -105,12 +106,12 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	}
 
 	// 3. Sync Dry Run
-	msg, err := app.Sync(sessionID, true)
+	summary, err := app.Sync(sessionID, true)
 	if err != nil {
 		t.Fatalf("Sync (dry run) failed: %v", err)
 	}
-	if msg != "Dry run simulation completed successfully" {
-		t.Errorf("unexpected message: %s", msg)
+	if summary.Status != "success" {
+		t.Errorf("unexpected status: %s", summary.Status)
 	}
 
 	// Verify log was created for dry run

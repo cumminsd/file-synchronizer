@@ -117,7 +117,7 @@ func TestSyncEngine_ScanNewFile(t *testing.T) {
 	preview, err := engine.Scan(context.Background(), source, dest, port.Mapping{
 		ID: 1,
 		ComparisonStrategy: "size_and_date",
-	})
+	}, nil)
 	
 	if err != nil {
 		t.Fatalf("Scan failed: %v", err)
@@ -163,7 +163,7 @@ func TestSyncEngine_ScanModifiedFile(t *testing.T) {
 	e := engine.NewSyncEngine()
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
-	})
+	}, nil)
 	
 	if len(preview) != 1 {
 		t.Fatalf("expected 1 preview item, got %d", len(preview))
@@ -190,7 +190,7 @@ func TestSyncEngine_ScanDeletedFile(t *testing.T) {
 	}
 	
 	e := engine.NewSyncEngine()
-	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{})
+	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{}, nil)
 	
 	if len(preview) != 1 {
 		t.Fatalf("expected 1 preview item, got %d", len(preview))
@@ -222,7 +222,7 @@ func TestSyncEngine_ScanUnchangedFile(t *testing.T) {
 	e := engine.NewSyncEngine()
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
-	})
+	}, nil)
 	
 	// Unchanged files should not generate preview items
 	if len(preview) != 0 {

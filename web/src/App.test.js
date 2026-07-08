@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import App from './App.svelte';
+
+beforeAll(() => {
+	window.runtime = {
+		EventsOnMultiple: () => {},
+		EventsOff: () => {}
+	};
+});
 
 describe('App Component', () => {
 	it('renders the sidebar navigation', () => {
