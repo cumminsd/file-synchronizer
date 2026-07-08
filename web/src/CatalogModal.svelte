@@ -61,7 +61,7 @@
   function handleSave() {
     // Basic validation
     if (!formData.name.trim()) {
-      alert("Catalog Name is required.");
+      dispatch('error', "Catalog Name is required.");
       return;
     }
     const payload = {
@@ -189,9 +189,18 @@
         </div>
       </div>
 
-      <div class="modal-footer">
-        <button class="btn" on:click={handleClose}>Cancel</button>
-        <button class="btn btn-primary" on:click={handleSave}>Save Catalog</button>
+      <div class="modal-footer" style="display: flex; justify-content: space-between;">
+        <div>
+          {#if formData.id !== 0}
+            <button class="btn" on:click={() => dispatch('delete', formData.id)} style="color: #e81123; border-color: rgba(232, 17, 35, 0.3);">
+              Delete Catalog
+            </button>
+          {/if}
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" on:click={handleClose}>Cancel</button>
+          <button class="btn btn-primary" on:click={handleSave}>Save Catalog</button>
+        </div>
       </div>
     </div>
   </div>

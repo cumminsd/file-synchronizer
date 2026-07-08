@@ -28,7 +28,7 @@
       
       dispatch('save');
     } catch (err) {
-      alert("Failed to save settings: " + err);
+      dispatch('error', "Failed to save settings: " + err);
     }
   }
 

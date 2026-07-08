@@ -5,6 +5,8 @@
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
+  import ConfirmModal from './ConfirmModal.svelte';
+  import AlertModal from './AlertModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -27,15 +29,6 @@
   });
   
   // Modals state
-  let showDeleteConfirm = false;
-  let catalogToDelete = null;
-
-  function formatStorageType(type) {
-    if (!type) return 'Unknown';
-    if (type === 'local') return 'Local Disk';
-    if (type === 's3') return 'Amazon S3';
-    return type.charAt(0).toUpperCase() + type.slice(1);
-  }
   
   let showCatalogModal = false;
   let editingCatalog = null;
@@ -44,6 +37,31 @@
   let editingMapping = null;
 
   let showSettingsModal = false;
+
+  let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
+  let alertDialog = { show: false, title: '', message: '' };
+
+  function promptConfirm(title, message, isDanger = true) {
+    return new Promise(resolve => {
+      confirmDialog = { show: true, title, message, isDanger, resolve };
+    });
+  }
+
+  function handleConfirmClose(confirmed) {
+    if (confirmDialog.resolve) confirmDialog.resolve(confirmed);
+    confirmDialog = { ...confirmDialog, show: false, resolve: null };
+  }
+
+  function promptAlert(title, message) {
+    alertDialog = { show: true, title, message };
+  }
+
+  function formatStorageType(type) {
+    if (!type) return 'Unknown';
+    if (type === 'local') return 'Local Disk';
+    if (type === 's3') return 'Amazon S3';
+    return type.charAt(0).toUpperCase() + type.slice(1);
+  }
 
   let isDarkMode = true; // Default
   let isDryRun = true;   // Default
@@ -78,7 +96,19 @@
     try {
       catalogs = await ListCatalogs();
       if (catalogs.length > 0 && !selectedCatalogId) {
-        selectedCatalogId = catalogs[0].id;
+        // Try to restore the last selected catalog
+        const lastIdStr = await GetSetting('ui.lastSelectedCatalogId');
+        if (lastIdStr) {
+          const lastId = parseInt(lastIdStr, 10);
+          if (catalogs.some(c => c.id === lastId)) {
+            selectedCatalogId = lastId;
+          }
+        }
+        
+        // Fallback to the first catalog if no valid last selection
+        if (!selectedCatalogId) {
+          selectedCatalogId = catalogs[0].id;
+        }
       }
     } catch (e) {
       console.error(e);
@@ -87,6 +117,7 @@
 
   $: if (selectedCatalogId) {
     loadMappings(selectedCatalogId);
+    SetSetting('ui.lastSelectedCatalogId', selectedCatalogId.toString()).catch(console.error);
   }
 
   function selectCatalog(catalog) {
@@ -125,7 +156,7 @@
       currentSessionId = null;
     } catch (e) {
       console.error(e);
-      alert("ERROR LOADING MAPPINGS: " + e);
+      promptAlert("Error", "Failed to load mappings: " + e);
     }
   }
 
@@ -146,6 +177,7 @@
       scanResults = await GetScanResults(currentSessionId);
     } catch (e) {
       console.error(e);
+      promptAlert("Error", "Failed to start scan: " + e);
     } finally {
       isScanning = false;
     }
@@ -162,6 +194,7 @@
       currentSessionId = null;
     } catch (e) {
       console.error(e);
+      promptAlert("Error", "Failed to run sync: " + e);
     } finally {
       isSyncing = false;
     }
@@ -182,7 +215,7 @@
       await loadCatalogs(); // Refresh the list
       selectCatalog(savedCatalog);
     } catch (err) {
-      alert("Failed to save catalog: " + err);
+      promptAlert("Error", "Failed to save catalog: " + err);
     }
   }
 
@@ -196,15 +229,17 @@
     showCatalogModal = true;
   }
 
-  async function handleDeleteCatalog() {
-    if (!selectedCatalogId) return;
-    if (confirm("Are you sure you want to delete this catalog and all its mappings?")) {
+  async function handleDeleteCatalog(id) {
+    if (!id) return;
+    const confirmed = await promptConfirm("Delete Catalog", "Are you sure you want to delete this catalog and all its mappings? This action cannot be undone.", true);
+    if (confirmed) {
       try {
-        await DeleteCatalog(selectedCatalogId);
-        selectedCatalogId = null;
+        await DeleteCatalog(id);
+        if (selectedCatalogId === id) selectedCatalogId = null;
+        showCatalogModal = false;
         await loadCatalogs();
       } catch (err) {
-        alert("Failed to delete catalog: " + err);
+        promptAlert("Error", "Failed to delete catalog: " + err);
       }
     }
   }
@@ -218,7 +253,7 @@
       showMappingModal = false;
       await loadMappings(selectedCatalogId);
     } catch (err) {
-      alert("Failed to save mapping: " + err);
+      promptAlert("Error", "Failed to save mapping: " + err);
     }
   }
 
@@ -233,12 +268,14 @@
   }
 
   async function handleDeleteMapping(id) {
-    if (confirm("Are you sure you want to delete this mapping?")) {
+    const confirmed = await promptConfirm("Delete Mapping", "Are you sure you want to delete this mapping? This action cannot be undone.", true);
+    if (confirmed) {
       try {
         await DeleteMapping(id);
+        showMappingModal = false;
         await loadMappings(selectedCatalogId);
       } catch (err) {
-        alert("Failed to delete mapping: " + err);
+        promptAlert("Error", "Failed to delete mapping: " + err);
       }
     }
   }
@@ -249,6 +286,8 @@
   catalog={editingCatalog} 
   on:close={() => showCatalogModal = false} 
   on:save={handleCatalogSave} 
+  on:delete={(e) => handleDeleteCatalog(e.detail)}
+  on:error={(e) => promptAlert("Error", e.detail)}
 />
 
 <MappingModal
@@ -257,12 +296,31 @@
   catalogId={selectedCatalogId}
   on:close={() => showMappingModal = false}
   on:save={handleMappingSave}
+  on:delete={(e) => handleDeleteMapping(e.detail)}
+  on:error={(e) => promptAlert("Error", e.detail)}
 />
 
 <SettingsModal
   show={showSettingsModal}
   on:close={() => showSettingsModal = false}
   on:save={handleSettingsSave}
+  on:error={(e) => promptAlert("Error", e.detail)}
+/>
+
+<ConfirmModal 
+  show={confirmDialog.show} 
+  title={confirmDialog.title} 
+  message={confirmDialog.message} 
+  isDanger={confirmDialog.isDanger} 
+  on:confirm={() => handleConfirmClose(true)} 
+  on:cancel={() => handleConfirmClose(false)} 
+/>
+
+<AlertModal 
+  show={alertDialog.show} 
+  title={alertDialog.title} 
+  message={alertDialog.message} 
+  on:close={() => alertDialog.show = false} 
 />
 
 <div id="app">
@@ -285,10 +343,15 @@
           <option disabled>No Catalogs Found</option>
         {/if}
       </select>
+      <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Catalog Settings"><Settings size={16} /></button>
+      
+      <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 8px;"></div>
+      
       <button class="btn" on:click={openNewCatalogModal}><Plus size={16} /> New Catalog</button>
-      <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Edit Catalog"><Edit2 size={16} /></button>
-      <button class="btn-icon" on:click={handleDeleteCatalog} disabled={!selectedCatalogId} title="Delete Catalog" style="color: #e81123;"><Trash2 size={16} /></button>
-      <button class="btn" on:click={() => showSettingsModal = true}><Settings size={16} /> Settings</button>
+      
+      <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 8px;"></div>
+
+      <button class="btn" on:click={() => showSettingsModal = true}><Settings size={16} /> Global Settings</button>
     </div>
     
     <div class="topbar-right">
@@ -327,14 +390,10 @@
       
       <div class="mapping-list">
         {#each mappings as m}
-          <div class="mapping-card">
+          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer;">
             <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: center;">
               <div class="mapping-name" style="font-weight: 500; font-size: 0.95rem;">
                 {m.name || 'Unnamed Mapping'}
-              </div>
-              <div style="display: flex; gap: 4px; flex-shrink: 0;">
-                <button class="btn-icon" style="padding: 4px;" title="Edit Mapping" on:click={() => openEditMappingModal(m)}><Edit2 size={16} /></button>
-                <button class="btn-icon" style="padding: 4px; color: #e81123;" title="Delete Mapping" on:click={() => handleDeleteMapping(m.id)}><Trash2 size={16} /></button>
               </div>
             </div>
             <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">
