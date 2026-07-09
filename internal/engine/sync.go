@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"sort"
 
 	"synchronizer/internal/port"
 )
@@ -150,6 +151,16 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 
 // Execute applies a plan of PreviewItems against the storage ports
 func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest port.StoragePort, items []port.PreviewItem, opts port.ExecuteOptions) error {
+	// Prioritize deletes to free up disk space before copies
+	sort.SliceStable(items, func(i, j int) bool {
+		isDeleteI := items[i].ChosenAction == "delete_dest" || items[i].ChosenAction == "delete_source"
+		isDeleteJ := items[j].ChosenAction == "delete_dest" || items[j].ChosenAction == "delete_source"
+		if isDeleteI && !isDeleteJ {
+			return true
+		}
+		return false
+	})
+
 	for _, item := range items {
 		// Check context cancellation
 		select {

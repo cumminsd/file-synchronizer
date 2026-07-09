@@ -316,3 +316,51 @@ func TestSyncEngine_ExecuteDryRun(t *testing.T) {
 		t.Errorf("expected OnProgress to be called for file.txt, got %v", progressCalls)
 	}
 }
+
+func TestSyncEngine_ExecuteOrdering(t *testing.T) {
+	source := NewMockStorage()
+	dest := NewMockStorage()
+
+	// Add files to mock storage
+	source.Files["new.txt"] = port.Entry{RelativePath: "new.txt", Size: 100}
+	source.Content["new.txt"] = []byte("new content")
+
+	dest.Files["old.txt"] = port.Entry{RelativePath: "old.txt", Size: 200}
+	dest.Content["old.txt"] = []byte("old content")
+
+	items := []port.PreviewItem{
+		{
+			RelativePath:   "new.txt",
+			ChosenAction:   "copy_to_dest",
+		},
+		{
+			RelativePath:   "old.txt",
+			ChosenAction:   "delete_dest",
+		},
+	}
+
+	var executionOrder []string
+	onProgress := func(item port.PreviewItem, err error) {
+		executionOrder = append(executionOrder, item.ChosenAction)
+	}
+
+	e := engine.NewSyncEngine()
+	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{
+		DryRun:     true, // We only care about order in this test
+		OnProgress: onProgress,
+	})
+	if err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+
+	if len(executionOrder) != 2 {
+		t.Fatalf("expected 2 execution steps, got %d", len(executionOrder))
+	}
+
+	if executionOrder[0] != "delete_dest" {
+		t.Errorf("expected first action to be delete_dest, got %s", executionOrder[0])
+	}
+	if executionOrder[1] != "copy_to_dest" {
+		t.Errorf("expected second action to be copy_to_dest, got %s", executionOrder[1])
+	}
+}
