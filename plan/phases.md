@@ -114,7 +114,7 @@ These are not phases — they run throughout and are listed here so they are not
 
 - [ ] Scaffold Wails v2 frontend in `web/` with **Svelte + Vite** (R7)
   - [x] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
-  - [ ] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
+  - [x] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
   - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
   - [x] Custom dark-themed `ConfirmModal.svelte` and `AlertModal.svelte` components replacing native browser dialogs, with unified error bubbling.
   - [ ] Add Lucide (`lucide-svelte`) icon set; define status + action icon mapping (icon + color, never color alone) (R9)
@@ -150,8 +150,8 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
 - [x] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
 - [x] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
-  - [ ] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
-  - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
+  - [x] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
+  - [x] Show `completed_with_errors` status distinctly from `completed` (C2)
 - [x] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
 - [x] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
 - [x] Help modal: reachable from the top bar; works offline; explains filters and basic app behavior.
