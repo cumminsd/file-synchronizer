@@ -517,6 +517,7 @@
   show={showSummaryModal}
   summary={syncSummary}
   on:close={() => { showSummaryModal = false; syncSummary = null; }}
+  on:viewLog={(e) => { showSummaryModal = false; handleViewLog(e); }}
 />
 
 <HistoryModal

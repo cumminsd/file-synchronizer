@@ -45,7 +45,7 @@
           </div>
         {/if}
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px;">
           <!-- Copied Stat -->
           <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 8px; text-align: center;">
             <div style="display: flex; justify-content: center; margin-bottom: 8px; color: var(--accent-base);">
@@ -75,6 +75,28 @@
             </div>
             <div style="font-size: 12px; color: var(--text-muted);">
               {formatBytes(summary.bytes_deleted)}
+            </div>
+          </div>
+
+          <!-- Errored Stat -->
+          <div 
+            style="background: var(--bg-tertiary); padding: 16px; border-radius: 8px; text-align: center; cursor: {summary.files_errored > 0 ? 'pointer' : 'default'}; border: 1px solid {summary.files_errored > 0 ? 'var(--error-base)' : 'transparent'};"
+            on:click={() => { if (summary.files_errored > 0) dispatch('viewLog', { logId: summary.sync_log_id }); }}
+            role="button"
+            tabindex="0"
+            on:keydown={(e) => { if (summary.files_errored > 0 && e.key === 'Enter') dispatch('viewLog', { logId: summary.sync_log_id }); }}
+          >
+            <div style="display: flex; justify-content: center; margin-bottom: 8px; color: {summary.files_errored > 0 ? 'var(--error-base)' : 'var(--text-muted)'};">
+              <AlertCircle size={24} />
+            </div>
+            <div style="font-size: 24px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">
+              {summary.files_errored || 0}
+            </div>
+            <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 4px;">
+              Errors
+            </div>
+            <div style="font-size: 12px; color: {summary.files_errored > 0 ? 'var(--error-base)' : 'var(--text-muted)'};">
+              {summary.files_errored > 0 ? 'Click to view log' : 'No errors'}
             </div>
           </div>
         </div>

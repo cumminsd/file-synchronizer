@@ -237,6 +237,8 @@ export namespace main {
 	    status: string;
 	    error_message?: string;
 	    is_dry_run: boolean;
+	    sync_log_id: number;
+	    files_errored: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SyncSummary(source);
@@ -256,6 +258,8 @@ export namespace main {
 	        this.status = source["status"];
 	        this.error_message = source["error_message"];
 	        this.is_dry_run = source["is_dry_run"];
+	        this.sync_log_id = source["sync_log_id"];
+	        this.files_errored = source["files_errored"];
 	    }
 	}
 

@@ -447,6 +447,8 @@ type SyncSummary struct {
 	Status           string `json:"status"`
 	ErrorMessage     string `json:"error_message,omitempty"`
 	IsDryRun         bool   `json:"is_dry_run"`
+	SyncLogID        int64  `json:"sync_log_id"`
+	FilesErrored     int    `json:"files_errored"`
 }
 
 // Sync executes the sync plan
@@ -479,6 +481,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 
 	filesCopied := 0
 	filesDeleted := 0
+	filesErrored := 0
 	var bytesCopied int64 = 0
 	var bytesDeleted int64 = 0
 
@@ -552,6 +555,8 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 				filesDeleted++
 				bytesDeleted += item.SizeBytes
 			}
+		} else {
+			filesErrored++
 		}
 
 		if !a.isTest {
@@ -599,6 +604,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	syncLog.FinishedAt = &finishedAt
 	syncLog.FilesCopied = filesCopied
 	syncLog.FilesDeleted = filesDeleted
+	syncLog.FilesErrored = filesErrored
 
 	if execErr != nil {
 		if errors.Is(execErr, context.Canceled) {
@@ -631,7 +637,10 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		FilesUnprocessed: totalItems - processedItems,
 		BytesUnprocessed: totalBytes - processedBytes,
 		Status:           syncLog.Status,
+		ErrorMessage:     syncLog.ErrorMessage,
 		IsDryRun:         dryRun,
+		SyncLogID:        logID,
+		FilesErrored:     filesErrored,
 	}
 	return summary, nil
 }
