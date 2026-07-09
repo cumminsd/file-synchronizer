@@ -28,12 +28,12 @@ func TestLocalDiskAdapter_Walk(t *testing.T) {
 		os.WriteFile(path, []byte("hello"), 0644)
 	}
 
-	adapter := storage.NewLocalDiskAdapter()
+	adapter := storage.NewLocalDiskAdapter(dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	// 2. Walk the directory
-	entriesCh, errsCh := adapter.Walk(ctx, dir, nil)
+	entriesCh, errsCh := adapter.Walk(ctx, nil)
 	
 	var foundFiles []string
 	
@@ -76,9 +76,9 @@ func TestLocalDiskAdapter_Walk(t *testing.T) {
 
 func TestLocalDiskAdapter_ReadWriteDelete(t *testing.T) {
 	dir := t.TempDir()
-	adapter := storage.NewLocalDiskAdapter()
+	adapter := storage.NewLocalDiskAdapter(dir)
 	ctx := context.Background()
-	path := filepath.Join(dir, "test.txt")
+	path := "test.txt"
 	
 	// Write
 	w, err := adapter.OpenWriter(ctx, path)
@@ -123,7 +123,7 @@ func TestLocalDiskAdapter_ReadWriteDelete(t *testing.T) {
 
 func TestLocalDiskAdapter_CapabilitiesAndHash(t *testing.T) {
 	dir := t.TempDir()
-	adapter := storage.NewLocalDiskAdapter()
+	adapter := storage.NewLocalDiskAdapter(dir)
 	
 	caps := adapter.Capabilities()
 	if !caps.ModifiedTime || !caps.ContentHash || caps.HashAlgorithm != "sha256" {
@@ -131,7 +131,7 @@ func TestLocalDiskAdapter_CapabilitiesAndHash(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	path := filepath.Join(dir, "test.txt")
+	path := "test.txt"
 	
 	w, _ := adapter.OpenWriter(ctx, path)
 	w.Write([]byte("hello hash"))
@@ -148,7 +148,7 @@ func TestLocalDiskAdapter_CapabilitiesAndHash(t *testing.T) {
 
 func TestLocalDiskAdapter_Walk_ShouldDescend(t *testing.T) {
 	dir := t.TempDir()
-	adapter := storage.NewLocalDiskAdapter()
+	adapter := storage.NewLocalDiskAdapter(dir)
 
 	files := []string{
 		"file1.txt",
@@ -167,7 +167,7 @@ func TestLocalDiskAdapter_Walk_ShouldDescend(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	entriesCh, _ := adapter.Walk(ctx, dir, shouldDescend)
+	entriesCh, _ := adapter.Walk(ctx, shouldDescend)
 
 	var foundFiles []string
 	for entry := range entriesCh {

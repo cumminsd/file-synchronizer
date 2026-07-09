@@ -200,3 +200,64 @@ func TestApp_CancelSync(t *testing.T) {
 	// Simply ensure it doesn't panic when no sync is running
 	app.CancelSync()
 }
+
+func TestApp_TwoWaySyncAndConflict(t *testing.T) {
+	app, statePort, _ := setupTestApp(t)
+
+	catID, _ := statePort.CreateCatalog(port.Catalog{Name: "Test Two-Way", SyncMode: "two_way"})
+	sourcePath := t.TempDir()
+	destPath := t.TempDir()
+
+	_, _ = statePort.CreateMapping(port.Mapping{
+		CatalogID:          catID,
+		SourceType:         "local",
+		SourcePath:         sourcePath,
+		DestinationType:    "local",
+		DestinationPath:    destPath,
+		ComparisonStrategy: "size_and_date",
+	})
+
+	// Create file in source and sync it
+	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v1"), 0644)
+	
+	sessionID, _ := app.RunScan(catID)
+	app.Sync(sessionID, false)
+
+	// Modify file in BOTH source and dest to trigger a conflict
+	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v2-src"), 0644)
+	os.WriteFile(filepath.Join(destPath, "test.txt"), []byte("v2-dst"), 0644)
+
+	// Run Scan again
+	sessionID, _ = app.RunScan(catID)
+	results, _ := app.GetScanResults(sessionID)
+
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	if results[0].Status != "conflict" {
+		t.Errorf("expected conflict status, got %s", results[0].Status)
+	}
+	if results[0].ProposedAction != "conflict" {
+		t.Errorf("expected conflict action, got %s", results[0].ProposedAction)
+	}
+	
+	// Choose to copy to dest (resolve conflict)
+	items, _ := statePort.GetPreviewItems(sessionID, 0, 10)
+	items[0].ChosenAction = "copy_to_dest"
+	statePort.SavePreviewItems(items)
+	
+	// Execute the sync
+	summary, err := app.Sync(sessionID, false)
+	if err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	if summary.FilesCopied != 1 {
+		t.Errorf("expected 1 file copied, got %d", summary.FilesCopied)
+	}
+	
+	// Verify dest has the resolved content
+	b, _ := os.ReadFile(filepath.Join(destPath, "test.txt"))
+	if string(b) != "v2-src" {
+		t.Errorf("expected dest to be resolved to 'v2-src', got %s", string(b))
+	}
+}

@@ -338,12 +338,12 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	// For MVP, we just process the first mapping
 	mapping := mappings[0]
 
-	source, err := a.storageFactory.CreateAdapter(mapping.SourceType)
+	source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath)
 	if err != nil {
 		return "", fmt.Errorf("failed to create source adapter: %v", err)
 	}
 	
-	dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType)
+	dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to create dest adapter: %v", err)
 	}
@@ -511,12 +511,13 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		}
 		
 		entry := port.SyncLogEntry{
-			SyncLogID: logID,
-			MappingID: mappingID,
-			Timestamp: time.Now(),
-			Action:    item.ChosenAction,
-			FilePath:  item.RelativePath,
-			Detail:    detail,
+			SyncLogID:   logID,
+			MappingID:   mappingID,
+			Timestamp:   time.Now(),
+			Action:      item.ChosenAction,
+			FilePath:    item.RelativePath,
+			Detail:      detail,
+			WasConflict: item.Status == "conflict",
 		}
 		
 		if dryRun {
@@ -569,8 +570,13 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	}
 
 	// We need source and dest adapters
-	source, _ := a.storageFactory.CreateAdapter("local")
-	dest, _ := a.storageFactory.CreateAdapter("local")
+	m, mapErr := a.statePort.GetMapping(mappingID)
+	if mapErr != nil {
+		return nil, fmt.Errorf("failed to get mapping: %v", mapErr)
+	}
+
+	source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath)
+	dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath)
 
 	syncCtx, cancel := context.WithCancel(a.ctx)
 	a.syncMu.Lock()

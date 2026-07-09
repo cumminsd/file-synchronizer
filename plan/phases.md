@@ -97,12 +97,12 @@ These are not phases — they run throughout and are listed here so they are not
 
 **Goal:** Two-way sync with conflict detection is fully functional.
 
-- [ ] Implement two-way sync mode in `SyncEngine`
-- [ ] Implement `ConflictDetector` using `file_state` records
-  - [ ] "Changed since last sync" is evaluated using the same signal as the mapping's comparison strategy (`size_and_date` → size + mtime; `checksum` → stored hash) for consistency between compare and conflict logic (S4)
-  - [ ] For "newer wins": compare mtimes in UTC with 2-second tolerance; treat within-tolerance as equal; when both sides changed and times are within tolerance, flag as conflict — do not guess (S3)
-  - [ ] If an endpoint's mtime is unreliable (e.g. S3 upload-time), fall back to the negotiated hash per C3; document that "newer wins" is unavailable for that endpoint (S3)
-- [ ] Persist file state after each successful sync
+- [x] Implement two-way sync mode in `SyncEngine`
+- [x] Implement `ConflictDetector` using `file_state` records
+  - [x] "Changed since last sync" is evaluated using the same signal as the mapping's comparison strategy (`size_and_date` → size + mtime; `checksum` → stored hash) for consistency between compare and conflict logic (S4)
+  - [x] For "newer wins": compare mtimes in UTC with 2-second tolerance; treat within-tolerance as equal; when both sides changed and times are within tolerance, flag as conflict — do not guess (S3)
+  - [x] If an endpoint's mtime is unreliable (e.g. S3 upload-time), fall back to the negotiated hash per C3; document that "newer wins" is unavailable for that endpoint (S3)
+- [x] Persist file state after each successful sync
 - [ ] Surface conflicts in preview result (with resolution options: keep source / keep dest / skip)
 - [ ] Integration tests covering conflict scenarios
 

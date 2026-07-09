@@ -29,7 +29,7 @@ func (m *MockStorage) Capabilities() port.CompareCapabilities {
 	return port.CompareCapabilities{ModifiedTime: true, ContentHash: false}
 }
 
-func (m *MockStorage) Walk(ctx context.Context, root string, shouldDescend func(string) bool) (<-chan port.Entry, <-chan error) {
+func (m *MockStorage) Walk(ctx context.Context, shouldDescend func(string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, len(m.Files))
 	errs := make(chan error, 1)
 	

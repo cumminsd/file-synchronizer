@@ -22,7 +22,7 @@ type Entry struct {
 
 type StoragePort interface {
 	Capabilities() CompareCapabilities
-	Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (<-chan Entry, <-chan error)
+	Walk(ctx context.Context, shouldDescend func(relDir string) bool) (<-chan Entry, <-chan error)
 	Stat(ctx context.Context, path string) (Entry, error)
 	OpenReader(ctx context.Context, path string) (io.ReadCloser, error)
 	OpenWriter(ctx context.Context, path string) (io.WriteCloser, error)
@@ -30,5 +30,5 @@ type StoragePort interface {
 }
 
 type StorageFactory interface {
-	CreateAdapter(adapterType string) (StoragePort, error)
+	CreateAdapter(adapterType string, basePath string) (StoragePort, error)
 }

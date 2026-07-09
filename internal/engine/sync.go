@@ -23,12 +23,8 @@ func NewSyncEngine(statePort port.StatePort) *SyncEngine {
 func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule) ([]port.PreviewItem, error) {
 	matcher := NewFilterMatcher(filters)
 
-	shouldDescend := func(relDir string) bool {
-		return matcher.ShouldDescend(relDir)
-	}
-	
-	srcCh, srcErrs := source.Walk(ctx, mapping.SourcePath, shouldDescend)
-	dstCh, dstErrs := dest.Walk(ctx, mapping.DestinationPath, shouldDescend)
+	srcCh, srcErrs := source.Walk(ctx, matcher.ShouldDescend)
+	dstCh, dstErrs := dest.Walk(ctx, matcher.ShouldDescend)
 	
 	srcFiles := make(map[string]port.Entry)
 	dstFiles := make(map[string]port.Entry)

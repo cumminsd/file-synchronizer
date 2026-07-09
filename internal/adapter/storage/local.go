@@ -14,10 +14,11 @@ import (
 )
 
 type LocalDiskAdapter struct {
+	basePath string
 }
 
-func NewLocalDiskAdapter() *LocalDiskAdapter {
-	return &LocalDiskAdapter{}
+func NewLocalDiskAdapter(basePath string) *LocalDiskAdapter {
+	return &LocalDiskAdapter{basePath: basePath}
 }
 
 func (a *LocalDiskAdapter) Capabilities() port.CompareCapabilities {
@@ -45,7 +46,7 @@ func (a *LocalDiskAdapter) computeHash(path string) (string, error) {
 	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
-func (a *LocalDiskAdapter) Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (<-chan port.Entry, <-chan error) {
+func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, 100)
 	errs := make(chan error, 1)
 
@@ -54,9 +55,9 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, root string, shouldDescend 
 		defer close(errs)
 
 		// Convert root to absolute path to ensure clean relative paths
-		absRoot, err := filepath.Abs(root)
+		absRoot, err := filepath.Abs(a.basePath)
 		if err != nil {
-			errs <- fmt.Errorf("failed to get absolute path for root %s: %w", root, err)
+			errs <- fmt.Errorf("failed to get absolute path for root %s: %w", a.basePath, err)
 			return
 		}
 
@@ -126,7 +127,8 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, root string, shouldDescend 
 }
 
 func (a *LocalDiskAdapter) Stat(ctx context.Context, path string) (port.Entry, error) {
-	info, err := os.Stat(path)
+	absPath := filepath.Join(a.basePath, path)
+	info, err := os.Stat(absPath)
 	if err != nil {
 		return port.Entry{}, err
 	}
@@ -144,19 +146,22 @@ func (a *LocalDiskAdapter) Stat(ctx context.Context, path string) (port.Entry, e
 }
 
 func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.ReadCloser, error) {
-	return os.Open(path)
+	absPath := filepath.Join(a.basePath, path)
+	return os.Open(absPath)
 }
 
 func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
+	absPath := filepath.Join(a.basePath, path)
 	// Ensure the parent directory exists before opening writer
-	dir := filepath.Dir(path)
+	dir := filepath.Dir(absPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
 	
-	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	return os.OpenFile(absPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 }
 
 func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {
-	return os.Remove(path)
+	absPath := filepath.Join(a.basePath, path)
+	return os.Remove(absPath)
 }
