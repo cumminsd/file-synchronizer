@@ -307,6 +307,16 @@
     if (!currentSessionId) return;
 
     if (!isDryRun) {
+      const unresolvedConflicts = scanResults.filter(i => i.status === 'conflict' && i.chosen_action === 'conflict').length;
+      if (unresolvedConflicts > 0) {
+        alertDialog = {
+          show: true,
+          title: "Unresolved Conflicts",
+          message: `There are ${unresolvedConflicts} unresolved conflict(s). Please resolve or ignore them before syncing.`
+        };
+        return;
+      }
+
       const destFilesCount = scanResults.filter(i => i.status !== 'new').length;
       const deleteCount = scanResults.filter(i => i.chosen_action === 'delete_dest').length;
       

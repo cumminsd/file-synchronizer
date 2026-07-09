@@ -103,8 +103,8 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] For "newer wins": compare mtimes in UTC with 2-second tolerance; treat within-tolerance as equal; when both sides changed and times are within tolerance, flag as conflict — do not guess (S3)
   - [x] If an endpoint's mtime is unreliable (e.g. S3 upload-time), fall back to the negotiated hash per C3; document that "newer wins" is unavailable for that endpoint (S3)
 - [x] Persist file state after each successful sync
-- [ ] Surface conflicts in preview result (with resolution options: keep source / keep dest / skip)
-- [ ] Integration tests covering conflict scenarios
+- [x] Surface conflicts in preview result (with resolution options: keep source / keep dest / skip)
+- [x] Integration tests covering conflict scenarios
 
 ---
 
@@ -130,7 +130,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Persist every **in-scope** file (incl. `no_change`) to `preview_item` so "All (incl. unchanged)" can list unchanged; excluded files never stored; disk-backed + paginated (R10)
   - [ ] Per-row status icon + action/direction icon (Lucide); deviation marker (⚑) (R9)
   - [x] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
-  - [ ] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
+  - [x] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
   - [x] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
@@ -147,7 +147,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Global excludes migrated from here to a full-fledged "Global Catalog Filters" builder in the Catalog Modal (S6, R3, R5)
   - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
   - [x] Appearance: dark / light / system theme (R7)
-- [ ] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
+- [x] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
 - [x] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
 - [x] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
   - [ ] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
