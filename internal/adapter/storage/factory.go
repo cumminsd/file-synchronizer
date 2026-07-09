@@ -13,7 +13,7 @@ func NewDefaultStorageFactory() *DefaultStorageFactory {
 
 func (f *DefaultStorageFactory) CreateAdapter(adapterType string, basePath string) (port.StoragePort, error) {
 	switch adapterType {
-	case "local":
+	case "local", "external", "network":
 		return NewLocalDiskAdapter(basePath), nil
 	default:
 		return nil, fmt.Errorf("unsupported storage type: %s", adapterType)
