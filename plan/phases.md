@@ -123,7 +123,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Top bar: catalog selector (grouped with "Catalog Settings" gear), [Settings], [History], [+ New Catalog], theme toggle
   - [~] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
     - [x] Mapping Card UI displays clean summary with `name` and storage types (`Local Disk -> Local Disk`) instead of raw paths.
-  - [ ] [Scan] disabled while a sync is running (one active sync at a time) (S8)
+  - [x] [Scan] disabled while a sync is running (one active sync at a time) (S8)
 - [x] Scan Results (editable change list, replaces the main area after a scan)
   - [x] Filters: default **Changes**; categories All (incl. unchanged) / New / Modified / Deleted / Conflicts / Ignored; per-mapping grouping; virtual scrolling (10k+ rows) (R10)
   - [x] Path/filename search box, composes with the category filter (R10)
