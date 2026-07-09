@@ -113,7 +113,7 @@ These are not phases — they run throughout and are listed here so they are not
 **Goal:** Full desktop UI wired to the backend via Wails.
 
 - [ ] Scaffold Wails v2 frontend in `web/` with **Svelte + Vite** (R7)
-  - [ ] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
+  - [x] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
   - [ ] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
   - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
   - [x] Custom dark-themed `ConfirmModal.svelte` and `AlertModal.svelte` components replacing native browser dialogs, with unified error bubbling.

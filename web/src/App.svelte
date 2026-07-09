@@ -32,15 +32,21 @@
   let searchQuery = '';
   let statusFilter = 'changed';
 
+  $: lowerSearchQuery = searchQuery.toLowerCase();
   $: filteredResults = scanResults.filter(item => {
-    const matchesSearch = item.relative_path.toLowerCase().includes(searchQuery.toLowerCase());
     let matchesStatus = true;
     if (statusFilter === 'changed') {
       matchesStatus = item.status !== 'unchanged';
     } else if (statusFilter !== 'all') {
       matchesStatus = item.status === statusFilter;
     }
-    return matchesSearch && matchesStatus;
+    
+    if (!matchesStatus) return false;
+    
+    if (lowerSearchQuery !== '') {
+      return item.relative_path.toLowerCase().includes(lowerSearchQuery);
+    }
+    return true;
   });
 
   let virtualListEl;

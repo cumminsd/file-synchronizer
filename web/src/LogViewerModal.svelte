@@ -2,6 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import { X, FileText, AlertCircle, Search } from 'lucide-svelte';
   import { GetSyncLogEntries } from '../wailsjs/go/main/App.js';
+  import { createVirtualizer } from '@tanstack/svelte-virtual';
 
   export let show = false;
   export let logId = null;
@@ -28,6 +29,14 @@
       filteredEntries = entries;
     }
   }
+
+  let scrollContainer;
+  $: virtualizer = createVirtualizer({
+    count: filteredEntries.length,
+    getScrollElement: () => scrollContainer,
+    estimateSize: () => 36,
+    overscan: 20
+  });
 
   async function loadEntries() {
     loading = true;
@@ -97,44 +106,50 @@
           <p>No log entries found for this run.</p>
         </div>
       {:else}
-        <table class="log-table">
-          <thead>
-            <tr>
-              <th style="width: 120px;">Time</th>
-              <th style="width: 120px;">Action</th>
-              <th>Path</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each filteredEntries as entry}
-              <tr class:is-error={entry.action.includes('error')} class:is-conflict={entry.was_conflict}>
-                <td style="color: var(--text-muted); font-family: monospace; font-size: 12px;">{formatTime(entry.timestamp)}</td>
-                <td style="font-weight: 500; font-size: 12px; color: {getActionColor(entry.action)};">
-                  {#if entry.was_conflict}
-                    <span style="display: inline-flex; align-items: center; gap: 4px; color: var(--warning-base);">
-                      <AlertCircle size={12} /> Conflict
-                    </span>
-                  {:else}
-                    {entry.action.toUpperCase()}
-                  {/if}
-                </td>
-                <td style="font-family: monospace; font-size: 12px; word-break: break-all;">
-                  {entry.file_path}
-                  {#if entry.detail}
-                    <div style="color: var(--error-base); font-size: 11px; margin-top: 2px;">{entry.detail}</div>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-            {#if filteredEntries.length === 0}
-              <tr>
-                <td colspan="3" style="text-align: center; padding: 24px; color: var(--text-muted);">
+        <div style="display: flex; flex-direction: column; height: 100%;">
+          <div style="display: flex; padding: 12px 16px; border-bottom: 1px solid var(--border-color); background: rgba(var(--bg-surface-rgb), 0.5); font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">
+            <div style="width: 120px;">Time</div>
+            <div style="width: 120px;">Action</div>
+            <div style="flex: 1;">Path</div>
+          </div>
+          
+          <div bind:this={scrollContainer} style="flex: 1; overflow-y: auto; position: relative;">
+            <div style="height: {$virtualizer.getTotalSize()}px; width: 100%; position: relative;">
+              {#each $virtualizer.getVirtualItems() as virtualRow (virtualRow.index)}
+                {@const entry = filteredEntries[virtualRow.index]}
+                <div 
+                  class:is-error={entry.action.includes('error')} 
+                  class:is-conflict={entry.was_conflict}
+                  style="position: absolute; top: 0; left: 0; width: 100%; height: {virtualRow.size}px; transform: translateY({virtualRow.start}px); display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--border-color); box-sizing: border-box;"
+                >
+                  <div style="width: 120px; color: var(--text-muted); font-family: monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px;">
+                    {formatTime(entry.timestamp)}
+                  </div>
+                  <div style="width: 120px; font-weight: 500; font-size: 12px; color: {getActionColor(entry.action)}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px;">
+                    {#if entry.was_conflict}
+                      <span style="display: inline-flex; align-items: center; gap: 4px; color: var(--warning-base);">
+                        <AlertCircle size={12} /> Conflict
+                      </span>
+                    {:else}
+                      {entry.action.toUpperCase()}
+                    {/if}
+                  </div>
+                  <div style="flex: 1; font-family: monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    {entry.file_path}
+                    {#if entry.detail}
+                      <span style="color: var(--error-base); font-size: 11px; margin-left: 8px;">- {entry.detail}</span>
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+              {#if filteredEntries.length === 0}
+                <div style="text-align: center; padding: 24px; color: var(--text-muted);">
                   No entries match your search.
-                </td>
-              </tr>
-            {/if}
-          </tbody>
-        </table>
+                </div>
+              {/if}
+            </div>
+          </div>
+        </div>
       {/if}
     </div>
   </div>
