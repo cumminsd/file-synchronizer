@@ -20,7 +20,7 @@ func NewSyncEngine(statePort port.StatePort) *SyncEngine {
 }
 
 // Scan compares the source and destination storage and returns a list of PreviewItems
-func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule) ([]port.PreviewItem, error) {
+func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule, syncMode string) ([]port.PreviewItem, error) {
 	matcher := NewFilterMatcher(filters)
 
 	srcCh, srcErrs := source.Walk(ctx, matcher.ShouldDescend)
@@ -166,45 +166,77 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 			item.DestinationModified = &dstEntry.LastModified
 		}
 
-		if srcExists && dstExists {
-			if srcChanged && dstChanged {
-				item.ProposedAction = "conflict"
-				item.Status = "conflict"
-			} else if srcChanged && !dstChanged {
-				item.ProposedAction = "copy_to_dest"
-				item.Status = "different"
-			} else if !srcChanged && dstChanged {
-				item.ProposedAction = "copy_to_source"
-				item.Status = "different"
-			} else {
-				item.ProposedAction = "skip"
-				item.Status = "unchanged"
-			}
-		} else if srcExists && !dstExists {
-			if dstChanged {
-				if srcChanged {
-					item.ProposedAction = "conflict"
-					item.Status = "conflict"
+		if syncMode == "mirror" || syncMode == "backup" {
+			if srcExists && dstExists {
+				different := false
+				if srcEntry.Size != dstEntry.Size {
+					different = true
 				} else {
-					item.ProposedAction = "delete_source"
-					item.Status = "deleted"
+					diff := srcEntry.LastModified.Sub(dstEntry.LastModified).Seconds()
+					if diff < -2.0 || diff > 2.0 {
+						different = true
+					}
 				}
-			} else {
+				if different {
+					item.ProposedAction = "copy_to_dest"
+					item.Status = "different"
+				} else {
+					item.ProposedAction = "skip"
+					item.Status = "unchanged"
+				}
+			} else if srcExists && !dstExists {
 				item.ProposedAction = "copy_to_dest"
 				item.Status = "new"
-			}
-		} else if !srcExists && dstExists {
-			if srcChanged {
-				if dstChanged {
-					item.ProposedAction = "conflict"
-					item.Status = "conflict"
+			} else if !srcExists && dstExists {
+				if syncMode == "backup" {
+					item.ProposedAction = "skip"
+					item.Status = "ignored"
 				} else {
 					item.ProposedAction = "delete_dest"
 					item.Status = "deleted"
 				}
-			} else {
-				item.ProposedAction = "copy_to_source"
-				item.Status = "new"
+			}
+		} else {
+			if srcExists && dstExists {
+				if srcChanged && dstChanged {
+					item.ProposedAction = "conflict"
+					item.Status = "conflict"
+				} else if srcChanged && !dstChanged {
+					item.ProposedAction = "copy_to_dest"
+					item.Status = "different"
+				} else if !srcChanged && dstChanged {
+					item.ProposedAction = "copy_to_source"
+					item.Status = "different"
+				} else {
+					item.ProposedAction = "skip"
+					item.Status = "unchanged"
+				}
+			} else if srcExists && !dstExists {
+				if dstChanged {
+					if srcChanged {
+						item.ProposedAction = "conflict"
+						item.Status = "conflict"
+					} else {
+						item.ProposedAction = "delete_source"
+						item.Status = "deleted"
+					}
+				} else {
+					item.ProposedAction = "copy_to_dest"
+					item.Status = "new"
+				}
+			} else if !srcExists && dstExists {
+				if srcChanged {
+					if dstChanged {
+						item.ProposedAction = "conflict"
+						item.Status = "conflict"
+					} else {
+						item.ProposedAction = "delete_dest"
+						item.Status = "deleted"
+					}
+				} else {
+					item.ProposedAction = "copy_to_source"
+					item.Status = "new"
+				}
 			}
 		}
 

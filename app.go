@@ -341,6 +341,12 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	var allItems []port.PreviewItem
 	catalogFilters, _ := a.statePort.GetFiltersForCatalog(catalogID)
 
+	catalog, err := a.statePort.GetCatalog(catalogID)
+	if err != nil {
+		return "", fmt.Errorf("failed to get catalog: %v", err)
+	}
+	syncMode := catalog.SyncMode
+
 	for _, mapping := range mappings {
 		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath)
 		if err != nil {
@@ -355,7 +361,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
 		allFilters := append(catalogFilters, mappingFilters...)
 
-		items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters)
+		items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters, syncMode)
 		if err != nil {
 			return "", fmt.Errorf("scan failed for mapping %d: %v", mapping.ID, err)
 		}

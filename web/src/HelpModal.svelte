@@ -79,7 +79,7 @@
 
       <section class="help-section">
         <h3><Layers size={18} /> Sync Modes & Features</h3>
-        <p>You can choose between <strong>Mirror</strong> (one-way copy and delete) or <strong>Two-Way</strong> synchronization in your Catalog Settings.</p>
+        <p>You can choose between <strong>Mirror</strong> (one-way copy and delete), <strong>Backup</strong> (one-way copy without deletes), or <strong>Two-Way</strong> synchronization in your Catalog Settings.</p>
         <p>In all modes, deletes are always processed <em>before</em> copies to ensure your destination disk does not run out of space during large syncs.</p>
       </section>
 
