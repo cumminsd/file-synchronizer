@@ -127,6 +127,103 @@ export namespace main {
 	        this.size_bytes = source["size_bytes"];
 	    }
 	}
+	export class SyncLogDTO {
+	    id: number;
+	    catalog_id: number;
+	    // Go type: time
+	    started_at: any;
+	    // Go type: time
+	    finished_at?: any;
+	    status: string;
+	    files_copied: number;
+	    files_deleted: number;
+	    files_ignored: number;
+	    files_conflicted: number;
+	    files_errored: number;
+	    error_message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncLogDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.catalog_id = source["catalog_id"];
+	        this.started_at = this.convertValues(source["started_at"], null);
+	        this.finished_at = this.convertValues(source["finished_at"], null);
+	        this.status = source["status"];
+	        this.files_copied = source["files_copied"];
+	        this.files_deleted = source["files_deleted"];
+	        this.files_ignored = source["files_ignored"];
+	        this.files_conflicted = source["files_conflicted"];
+	        this.files_errored = source["files_errored"];
+	        this.error_message = source["error_message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SyncLogEntryDTO {
+	    id: number;
+	    sync_log_id: number;
+	    mapping_id: number;
+	    // Go type: time
+	    timestamp: any;
+	    action: string;
+	    was_conflict: boolean;
+	    file_path: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncLogEntryDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.sync_log_id = source["sync_log_id"];
+	        this.mapping_id = source["mapping_id"];
+	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.action = source["action"];
+	        this.was_conflict = source["was_conflict"];
+	        this.file_path = source["file_path"];
+	        this.detail = source["detail"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class SyncSummary {
 	    files_copied: number;
 	    files_deleted: number;

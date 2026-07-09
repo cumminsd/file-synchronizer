@@ -131,6 +131,31 @@ type PreviewItemDTO struct {
 	SizeBytes      int64  `json:"size_bytes"`
 }
 
+type SyncLogDTO struct {
+	ID             int64      `json:"id"`
+	CatalogID      int64      `json:"catalog_id"`
+	StartedAt      time.Time  `json:"started_at"`
+	FinishedAt     *time.Time `json:"finished_at"`
+	Status         string     `json:"status"`
+	FilesCopied    int        `json:"files_copied"`
+	FilesDeleted   int        `json:"files_deleted"`
+	FilesIgnored   int        `json:"files_ignored"`
+	FilesConflicted int       `json:"files_conflicted"`
+	FilesErrored   int        `json:"files_errored"`
+	ErrorMessage   string     `json:"error_message"`
+}
+
+type SyncLogEntryDTO struct {
+	ID          int64     `json:"id"`
+	SyncLogID   int64     `json:"sync_log_id"`
+	MappingID   int64     `json:"mapping_id"`
+	Timestamp   time.Time `json:"timestamp"`
+	Action      string    `json:"action"`
+	WasConflict bool      `json:"was_conflict"`
+	FilePath    string    `json:"file_path"`
+	Detail      string    `json:"detail"`
+}
+
 // ListCatalogs returns catalogs from the SQLite database
 func (a *App) ListCatalogs() ([]CatalogDTO, error) {
 	catalogs, err := a.statePort.ListCatalogs()
@@ -600,4 +625,59 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		IsDryRun:         dryRun,
 	}
 	return summary, nil
+}
+
+// GetSyncLogs returns the sync history for a given catalog.
+func (a *App) GetSyncLogs(catalogID int64, limit int) ([]SyncLogDTO, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	logs, err := a.logPort.GetSyncLogs(catalogID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get sync logs: %v", err)
+	}
+	
+	dtos := make([]SyncLogDTO, 0, len(logs))
+	for _, l := range logs {
+		dtos = append(dtos, SyncLogDTO{
+			ID:             l.ID,
+			CatalogID:      l.CatalogID,
+			StartedAt:      l.StartedAt,
+			FinishedAt:     l.FinishedAt,
+			Status:         l.Status,
+			FilesCopied:    l.FilesCopied,
+			FilesDeleted:   l.FilesDeleted,
+			FilesIgnored:   l.FilesIgnored,
+			FilesConflicted: l.FilesConflicted,
+			FilesErrored:   l.FilesErrored,
+			ErrorMessage:   l.ErrorMessage,
+		})
+	}
+	return dtos, nil
+}
+
+// GetSyncLogEntries returns the detailed entries for a specific sync run.
+func (a *App) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]SyncLogEntryDTO, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	entries, err := a.logPort.GetSyncLogEntries(syncLogID, offset, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get sync log entries: %v", err)
+	}
+	
+	dtos := make([]SyncLogEntryDTO, 0, len(entries))
+	for _, e := range entries {
+		dtos = append(dtos, SyncLogEntryDTO{
+			ID:          e.ID,
+			SyncLogID:   e.SyncLogID,
+			MappingID:   e.MappingID,
+			Timestamp:   e.Timestamp,
+			Action:      e.Action,
+			WasConflict: e.WasConflict,
+			FilePath:    e.FilePath,
+			Detail:      e.Detail,
+		})
+	}
+	return dtos, nil
 }

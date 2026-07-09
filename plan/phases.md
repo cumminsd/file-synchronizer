@@ -152,8 +152,8 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
   - [ ] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
   - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
-- [ ] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
-- [ ] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
+- [x] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
+- [x] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
 - [x] Help modal: reachable from the top bar; works offline; explains filters and basic app behavior.
 - [ ] End-to-end smoke test: create catalog → scan → adjust actions → sync → view summary & log (R11)
 

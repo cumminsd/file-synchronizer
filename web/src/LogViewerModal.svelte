@@ -1,0 +1,181 @@
+<script>
+  import { createEventDispatcher } from 'svelte';
+  import { X, FileText, AlertCircle, Search } from 'lucide-svelte';
+  import { GetSyncLogEntries } from '../wailsjs/go/main/App.js';
+
+  export let show = false;
+  export let logId = null;
+
+  const dispatch = createEventDispatcher();
+  let entries = [];
+  let filteredEntries = [];
+  let loading = false;
+  let error = null;
+  let searchQuery = "";
+
+  $: if (show && logId) {
+    loadEntries();
+  }
+
+  $: {
+    if (searchQuery) {
+      const lowerQ = searchQuery.toLowerCase();
+      filteredEntries = entries.filter(e => 
+        e.file_path.toLowerCase().includes(lowerQ) || 
+        e.action.toLowerCase().includes(lowerQ)
+      );
+    } else {
+      filteredEntries = entries;
+    }
+  }
+
+  async function loadEntries() {
+    loading = true;
+    error = null;
+    try {
+      entries = await GetSyncLogEntries(logId, 0, 10000);
+      if (!entries) entries = [];
+    } catch (e) {
+      error = "Failed to load log entries: " + e;
+    } finally {
+      loading = false;
+    }
+  }
+
+  function handleClose() {
+    dispatch('close');
+  }
+
+  function handleBackdropClick(e) {
+    if (e.target.classList.contains('modal-backdrop')) {
+      handleClose();
+    }
+  }
+
+  function formatTime(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    return d.toLocaleTimeString([], { hour12: false }) + '.' + d.getMilliseconds().toString().padStart(3, '0');
+  }
+
+  function getActionColor(action) {
+    if (action.includes('error')) return 'var(--error-base)';
+    if (action.includes('delete')) return '#e81123'; // delete color
+    if (action.includes('copy')) return 'var(--accent-base)';
+    return 'var(--text-secondary)';
+  }
+</script>
+
+{#if show}
+<div class="modal-backdrop" on:click={handleBackdropClick} role="dialog" aria-modal="true" tabindex="-1" on:keydown={(e) => e.key === 'Escape' && handleClose()}>
+  <div class="modal-content" style="max-width: 900px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+      <h2 style="display: flex; align-items: center; gap: 8px;"><FileText size={20} /> Sync Log Viewer</h2>
+      
+      <div style="flex: 1; max-width: 400px; margin: 0 24px; position: relative;">
+        <Search size={16} style="position: absolute; left: 10px; top: 10px; color: var(--text-muted);" />
+        <input 
+          type="text" 
+          class="text-input" 
+          placeholder="Search path or action..." 
+          bind:value={searchQuery}
+          style="width: 100%; padding-left: 36px; height: 36px;"
+        />
+      </div>
+
+      <button class="btn-icon" on:click={handleClose} aria-label="Close modal"><X size={20} /></button>
+    </div>
+
+    <div class="modal-body" style="overflow-y: auto; padding: 0; background: var(--bg-primary); flex: 1; display: flex; flex-direction: column;">
+      {#if loading}
+        <div style="padding: 32px; text-align: center; color: var(--text-secondary);">Loading entries...</div>
+      {:else if error}
+        <div style="padding: 16px; margin: 16px; background: rgba(232, 17, 35, 0.1); color: #e81123; border-radius: 6px;">{error}</div>
+      {:else if entries.length === 0}
+        <div style="padding: 48px; text-align: center; color: var(--text-secondary);">
+          <FileText size={48} style="margin-bottom: 16px; opacity: 0.5;" />
+          <p>No log entries found for this run.</p>
+        </div>
+      {:else}
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th style="width: 120px;">Time</th>
+              <th style="width: 120px;">Action</th>
+              <th>Path</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each filteredEntries as entry}
+              <tr class:is-error={entry.action.includes('error')} class:is-conflict={entry.was_conflict}>
+                <td style="color: var(--text-muted); font-family: monospace; font-size: 12px;">{formatTime(entry.timestamp)}</td>
+                <td style="font-weight: 500; font-size: 12px; color: {getActionColor(entry.action)};">
+                  {#if entry.was_conflict}
+                    <span style="display: inline-flex; align-items: center; gap: 4px; color: var(--warning-base);">
+                      <AlertCircle size={12} /> Conflict
+                    </span>
+                  {:else}
+                    {entry.action.toUpperCase()}
+                  {/if}
+                </td>
+                <td style="font-family: monospace; font-size: 12px; word-break: break-all;">
+                  {entry.file_path}
+                  {#if entry.detail}
+                    <div style="color: var(--error-base); font-size: 11px; margin-top: 2px;">{entry.detail}</div>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+            {#if filteredEntries.length === 0}
+              <tr>
+                <td colspan="3" style="text-align: center; padding: 24px; color: var(--text-muted);">
+                  No entries match your search.
+                </td>
+              </tr>
+            {/if}
+          </tbody>
+        </table>
+      {/if}
+    </div>
+  </div>
+</div>
+{/if}
+
+<style>
+  .log-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  
+  .log-table th {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  
+  .log-table td {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: top;
+  }
+  
+  .log-table tr:hover td {
+    background: var(--bg-tertiary);
+  }
+
+  .log-table tr.is-error td {
+    background: rgba(232, 17, 35, 0.05);
+  }
+
+  .log-table tr.is-conflict td {
+    background: rgba(255, 170, 0, 0.05);
+  }
+</style>

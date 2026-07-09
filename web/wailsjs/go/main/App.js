@@ -26,6 +26,14 @@ export function GetSetting(arg1) {
   return window['go']['main']['App']['GetSetting'](arg1);
 }
 
+export function GetSyncLogEntries(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetSyncLogEntries'](arg1, arg2, arg3);
+}
+
+export function GetSyncLogs(arg1, arg2) {
+  return window['go']['main']['App']['GetSyncLogs'](arg1, arg2);
+}
+
 export function ListCatalogs() {
   return window['go']['main']['App']['ListCatalogs']();
 }

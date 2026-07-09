@@ -14,6 +14,10 @@ export function GetScanResults(arg1:string):Promise<Array<main.PreviewItemDTO>>;
 
 export function GetSetting(arg1:string):Promise<string>;
 
+export function GetSyncLogEntries(arg1:number,arg2:number,arg3:number):Promise<Array<main.SyncLogEntryDTO>>;
+
+export function GetSyncLogs(arg1:number,arg2:number):Promise<Array<main.SyncLogDTO>>;
+
 export function ListCatalogs():Promise<Array<main.CatalogDTO>>;
 
 export function RunScan(arg1:number):Promise<string>;

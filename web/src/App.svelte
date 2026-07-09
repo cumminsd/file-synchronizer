@@ -3,7 +3,7 @@
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2, HelpCircle } from 'lucide-svelte';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2, HelpCircle, History } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -12,6 +12,8 @@
   import SyncProgressModal from './SyncProgressModal.svelte';
   import SyncSummaryModal from './SyncSummaryModal.svelte';
   import HelpModal from './HelpModal.svelte';
+  import HistoryModal from './HistoryModal.svelte';
+  import LogViewerModal from './LogViewerModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -122,6 +124,9 @@
   let editingMapping = null;
   let showSettingsModal = false;
   let showHelpModal = false;
+  let showHistoryModal = false;
+  let showLogViewerModal = false;
+  let currentLogId = null;
 
   let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
   let alertDialog = { show: false, title: '', message: '' };
@@ -231,6 +236,18 @@
     isDarkMode = !isDarkMode;
     SetSetting('ui.theme', isDarkMode ? 'dark' : 'light');
     updateTheme();
+  }
+
+  function handleViewLog(e) {
+    currentLogId = e.detail.logId;
+    showHistoryModal = false;
+    showLogViewerModal = true;
+  }
+
+  function handleLogViewerClose() {
+    showLogViewerModal = false;
+    currentLogId = null;
+    showHistoryModal = true; // Go back to history
   }
 
   function toggleDryRun() {
@@ -483,7 +500,20 @@
 <SyncSummaryModal
   show={showSummaryModal}
   summary={syncSummary}
-  on:close={() => showSummaryModal = false}
+  on:close={() => { showSummaryModal = false; syncSummary = null; }}
+/>
+
+<HistoryModal
+  show={showHistoryModal}
+  catalogId={selectedCatalogId}
+  on:close={() => showHistoryModal = false}
+  on:viewLog={handleViewLog}
+/>
+
+<LogViewerModal
+  show={showLogViewerModal}
+  logId={currentLogId}
+  on:close={handleLogViewerClose}
 />
 
 <div id="app">
@@ -537,7 +567,9 @@
         {/if}
       </button>
 
-      <button class="btn">History</button>
+      <button class="btn" on:click={() => showHistoryModal = true} disabled={!selectedCatalogId}>
+        <History size={16} /> History
+      </button>
     </div>
   </div>
 
