@@ -121,9 +121,7 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 		
 		item.ChosenAction = item.ProposedAction
-		if item.Status != "unchanged" {
-			items = append(items, item)
-		}
+		items = append(items, item)
 	}
 	
 	// Check for files only in dest (deleted in source)

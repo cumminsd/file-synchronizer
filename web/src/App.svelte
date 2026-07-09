@@ -288,6 +288,31 @@
 
   async function startSync() {
     if (!currentSessionId) return;
+
+    if (!isDryRun) {
+      const destFilesCount = scanResults.filter(i => i.status !== 'new').length;
+      const deleteCount = scanResults.filter(i => i.chosen_action === 'delete_dest').length;
+      
+      if (destFilesCount > 0 && deleteCount > 0) {
+        let threshold = 25;
+        try {
+          const thresholdStr = await GetSetting('app.deletionThreshold');
+          if (thresholdStr) threshold = parseInt(thresholdStr, 10);
+        } catch (e) {
+          console.error("Failed to load deletion threshold:", e);
+        }
+
+        const percentage = Math.round((deleteCount / destFilesCount) * 100);
+        if (percentage >= threshold) {
+          const confirmed = await promptConfirm(
+            "High Deletion Volume Detected",
+            `This sync will delete ${deleteCount} of ${destFilesCount} destination files (${percentage}%).\n\nThis exceeds your safety threshold of ${threshold}%. Are you absolutely sure you want to proceed?`,
+            true
+          );
+          if (!confirmed) return;
+        }
+      }
+    }
     
     isSyncing = true;
     syncProgress = {
