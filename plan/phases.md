@@ -127,7 +127,7 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Scan Results (editable change list, replaces the main area after a scan)
   - [x] Filters: default **Changes**; categories All (incl. unchanged) / New / Modified / Deleted / Conflicts / Ignored; per-mapping grouping; virtual scrolling (10k+ rows) (R10)
   - [x] Path/filename search box, composes with the category filter (R10)
-  - [ ] Persist every **in-scope** file (incl. `no_change`) to `preview_item` so "All (incl. unchanged)" can list unchanged; excluded files never stored; disk-backed + paginated (R10)
+  - [x] Persist every **in-scope** file (incl. `no_change`) to `preview_item` so "All (incl. unchanged)" can list unchanged; excluded files never stored; disk-backed + paginated (R10)
   - [x] Per-row status icon + action/direction icon (Lucide); deviation marker (⚑) (R9)
   - [x] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
   - [x] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)

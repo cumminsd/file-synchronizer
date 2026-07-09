@@ -209,9 +209,7 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 
 		item.ChosenAction = item.ProposedAction
-		if item.ProposedAction != "skip" {
-			items = append(items, item)
-		}
+		items = append(items, item)
 	}
 	
 	return items, nil

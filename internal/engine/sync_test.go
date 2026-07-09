@@ -242,9 +242,12 @@ func TestSyncEngine_ScanUnchangedFile(t *testing.T) {
 		ComparisonStrategy: "size_and_date",
 	}, nil)
 	
-	// Unchanged files should not generate preview items
-	if len(preview) != 0 {
-		t.Fatalf("expected 0 preview items, got %d. Items: %+v", len(preview), preview)
+	// Unchanged files should now generate preview items
+	if len(preview) != 1 {
+		t.Fatalf("expected 1 preview item, got %d. Items: %+v", len(preview), preview)
+	}
+	if preview[0].Status != "unchanged" {
+		t.Errorf("expected unchanged status, got %s", preview[0].Status)
 	}
 }
 
