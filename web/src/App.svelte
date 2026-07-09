@@ -3,7 +3,7 @@
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2, HelpCircle, History } from 'lucide-svelte';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -690,23 +690,21 @@
           </div>
           
           <div style="display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;">
-            {#if selectedIndices.size > 0}
-              <div style="background: rgba(var(--accent-base-rgb, 59, 130, 246), 0.1); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color);">
-                <div style="font-weight: 600; color: var(--accent-base); font-size: 0.85rem;">
-                  {selectedIndices.size} items selected
-                </div>
-                <div>
-                  <select class="select-input" on:change={applyBulkAction} style="height: 28px; padding: 0 8px; font-size: 0.8rem; border-color: var(--accent-base);">
-                    <option value="">Set action for selected...</option>
-                    <option value="copy_to_dest">Copy to Dest</option>
-                    <option value="copy_to_source">Copy to Source</option>
-                    <option value="delete_dest">Delete Dest</option>
-                    <option value="delete_source">Delete Source</option>
-                    <option value="ignore">Ignore</option>
-                  </select>
-                </div>
+            <div style="background: {selectedIndices.size > 0 ? 'rgba(var(--accent-base-rgb, 59, 130, 246), 0.1)' : 'var(--bg-surface)'}; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); transition: background-color 0.2s;">
+              <div style="font-weight: 600; color: {selectedIndices.size > 0 ? 'var(--accent-base)' : 'var(--text-muted)'}; font-size: 0.85rem;">
+                {selectedIndices.size} items selected
               </div>
-            {/if}
+              <div>
+                <select class="select-input" on:change={applyBulkAction} disabled={selectedIndices.size === 0} style="height: 28px; padding: 0 8px; font-size: 0.8rem; border-color: {selectedIndices.size > 0 ? 'var(--accent-base)' : 'var(--border-color)'}; opacity: {selectedIndices.size > 0 ? '1' : '0.5'};">
+                  <option value="">Set action for selected...</option>
+                  <option value="copy_to_dest">Copy to Dest</option>
+                  <option value="copy_to_source">Copy to Source</option>
+                  <option value="delete_dest">Delete Dest</option>
+                  <option value="delete_source">Delete Source</option>
+                  <option value="ignore">Ignore</option>
+                </select>
+              </div>
+            </div>
 
             <div style="display: flex; padding: 8px 16px; border-bottom: 1px solid var(--border-color); font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; background: rgba(var(--bg-surface), 0.95); z-index: 10;">
               <div style="width: 32px;">
@@ -760,22 +758,32 @@
                       {formatBytes(item.size_bytes)}
                     </div>
                     
-                    <div style="width: 160px; text-align: right; padding-left: 16px;">
-                      {#if item.status === 'conflict'}
-                        <select class="action-select" bind:value={item.chosen_action} style="border-color: var(--warning-base); width: 100%; height: 28px; padding: 0 8px; font-size: 0.8rem; margin: 0;">
-                          <option disabled selected>Resolve Conflict...</option>
-                          <option value="copy_to_dest">Overwrite Destination</option>
-                          <option value="copy_to_source">Overwrite Source</option>
-                          <option value="ignore">Ignore</option>
-                        </select>
+                    <div style="width: 160px; text-align: right; padding-left: 16px; display: flex; justify-content: flex-end; align-items: center; gap: 8px;">
+                      <span style="font-size: 0.8rem; color: var(--text-secondary);">
+                        {#if item.chosen_action === 'copy_to_dest'}
+                          Copy to Dest
+                        {:else if item.chosen_action === 'copy_to_source'}
+                          Copy to Source
+                        {:else if item.chosen_action === 'delete_dest'}
+                          Delete Dest
+                        {:else if item.chosen_action === 'delete_source'}
+                          Delete Source
+                        {:else if item.chosen_action === 'conflict'}
+                          Conflict
+                        {:else}
+                          Ignore
+                        {/if}
+                      </span>
+                      {#if item.chosen_action === 'copy_to_dest'}
+                        <ArrowRight size={18} color="var(--accent-base)" />
+                      {:else if item.chosen_action === 'copy_to_source'}
+                        <ArrowLeft size={18} color="var(--accent-base)" />
+                      {:else if item.chosen_action === 'delete_dest' || item.chosen_action === 'delete_source'}
+                        <Trash2 size={18} color="var(--error-base)" />
+                      {:else if item.chosen_action === 'conflict'}
+                        <AlertCircle size={18} color="var(--warning-base)" />
                       {:else}
-                        <select class="action-select" bind:value={item.chosen_action} style="width: 100%; height: 28px; padding: 0 8px; font-size: 0.8rem; margin: 0;">
-                          <option value="copy_to_dest">Copy to Dest</option>
-                          <option value="copy_to_source">Copy to Source</option>
-                          <option value="delete_dest">Delete Dest</option>
-                          <option value="delete_source">Delete Source</option>
-                          <option value="ignore">Ignore</option>
-                        </select>
+                        <Ban size={18} color="var(--text-muted)" />
                       {/if}
                     </div>
                   </div>
