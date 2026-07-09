@@ -120,8 +120,6 @@
             <label for="src-type">Source Type</label>
             <select id="src-type" class="select-input" bind:value={formData.source_type} style="width: 100%;">
               <option value="local">Local Disk</option>
-              <option value="external">External Drive</option>
-              <option value="network">Network Share</option>
               <option value="s3">S3 / S3-Compatible</option>
             </select>
           </div>
@@ -135,7 +133,7 @@
                 bind:value={formData.source_path} 
                 placeholder="/home/user/Documents" 
               />
-              {#if ['local', 'external', 'network'].includes(formData.source_type)}
+              {#if formData.source_type === 'local'}
                 <button class="btn" title="Browse Folder" on:click={() => handleBrowse('source')}>
                   <FolderSearch size={16} />
                 </button>
@@ -149,8 +147,6 @@
             <label for="dst-type">Dest Type</label>
             <select id="dst-type" class="select-input" bind:value={formData.destination_type} style="width: 100%;">
               <option value="local">Local Disk</option>
-              <option value="external">External Drive</option>
-              <option value="network">Network Share</option>
               <option value="s3">S3 / S3-Compatible</option>
             </select>
           </div>
@@ -164,7 +160,7 @@
                 bind:value={formData.destination_path} 
                 placeholder="/media/backup/Documents" 
               />
-              {#if ['local', 'external', 'network'].includes(formData.destination_type)}
+              {#if formData.destination_type === 'local'}
                 <button class="btn" title="Browse Folder" on:click={() => handleBrowse('destination')}>
                   <FolderSearch size={16} />
                 </button>
