@@ -1,6 +1,6 @@
 <script>
   import { createEventDispatcher } from 'svelte';
-  import { X, HelpCircle, Filter, BookOpen, Layers } from 'lucide-svelte';
+  import { X, HelpCircle, Filter, BookOpen, Layers, FileText } from 'lucide-svelte';
   
   export let show = false;
 
@@ -37,7 +37,7 @@
         </p>
         <ol>
           <li><strong>Create a Catalog</strong>: A container for your synchronization rules (e.g., "Backup My Photos").</li>
-          <li><strong>Add Mappings</strong>: Define source and destination folders within a catalog (e.g., <code>C:\Photos</code> to <code>D:\Backup\Photos</code>).</li>
+          <li><strong>Add Mappings</strong>: Define source and destination folders within a catalog (e.g., <code>C:\Photos</code> to <code>D:\Backup\Photos</code>). You can add multiple mappings to a single catalog and they will all run together!</li>
           <li><strong>Run a Simulation</strong>: The app scans the folders and shows you exactly what it plans to copy, update, or delete.</li>
           <li><strong>Execute Sync</strong>: Only when you are confident in the plan, click "Execute Sync" to apply the changes.</li>
         </ol>
@@ -46,7 +46,7 @@
       <section class="help-section">
         <h3><Filter size={18} /> Setting Up Filters</h3>
         <p>
-          Filters let you exclude or explicitly include certain files and folders during synchronization. Filters can be set globally (in Global Settings), per Catalog, or per Mapping.
+          Filters let you exclude or explicitly include certain files and folders during synchronization. Filters can be set at the <strong>Catalog</strong> level (applying to all mappings inside) or at the <strong>Mapping</strong> level. The rules from both levels are combined when you run a sync.
         </p>
         <p>
           We offer three types of filter rules:
@@ -55,17 +55,21 @@
           <li>
             <strong>Directory Anywhere (<code>dir_anywhere</code>)</strong><br>
             Excludes/Includes any directory with the exact name, regardless of where it is in the tree.<br>
-            <em>Example</em>: Pattern <code>node_modules</code> will skip <code>/project/node_modules/</code> and <code>/project/src/node_modules/</code>.
+            <em>Example 1</em>: <code>node_modules</code> will skip <code>/project/node_modules/</code> and <code>/project/src/node_modules/</code>.<br>
+            <em>Example 2</em>: <code>.git</code> will skip any hidden git folders anywhere in the sync.
           </li>
           <li>
             <strong>Glob Pattern (<code>glob</code>)</strong><br>
             Excludes/Includes files matching a wildcard pattern.<br>
-            <em>Example</em>: Pattern <code>*.log</code> will skip any file ending in .log. <code>temp/*</code> will skip files directly in temp folders.
+            <em>Example 1</em>: <code>*.log</code> will skip any file ending in .log.<br>
+            <em>Example 2</em>: <code>temp/*</code> will skip files directly in temp folders.<br>
+            <em>Example 3</em>: <code>**/*.tmp</code> will skip .tmp files in any subfolder.
           </li>
           <li>
             <strong>Anchored Path (<code>anchored_path</code>)</strong><br>
             Excludes/Includes a specific file or folder relative to the root of the synchronization mapping.<br>
-            <em>Example</em>: Pattern <code>build/output.txt</code> will specifically match that file at the root, but not <code>src/build/output.txt</code>.
+            <em>Example 1</em>: <code>build/output.txt</code> will specifically match that file at the root, but not <code>src/build/output.txt</code>.<br>
+            <em>Example 2</em>: <code>/config.json</code> ensures only the config.json at the exact top-level root is matched.
           </li>
         </ul>
         <div class="help-callout">
@@ -74,9 +78,14 @@
       </section>
 
       <section class="help-section">
-        <h3><Layers size={18} /> Sync Modes</h3>
-        <p>Currently, the engine defaults to one-way synchronization (Mirroring). It will ensure the destination exactly matches the source, which includes deleting files in the destination if they are removed from the source.</p>
-        <p>Deletes are always processed <em>before</em> copies to ensure your destination disk does not run out of space during large syncs.</p>
+        <h3><Layers size={18} /> Sync Modes & Features</h3>
+        <p>You can choose between <strong>Mirror</strong> (one-way copy and delete) or <strong>Two-Way</strong> synchronization in your Catalog Settings.</p>
+        <p>In all modes, deletes are always processed <em>before</em> copies to ensure your destination disk does not run out of space during large syncs.</p>
+      </section>
+
+      <section class="help-section">
+        <h3><FileText size={18} /> History & Logs</h3>
+        <p>Every time you run a sync, a detailed log is saved. You can open the <strong>History</strong> to review past runs. If a run had errors, you can click on the red errors count in the summary to jump straight to the failed files. You can also <strong>Export to CSV</strong> from the Log Viewer if you need to analyze the run externally!</p>
       </section>
     </div>
 
