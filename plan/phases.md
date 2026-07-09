@@ -131,7 +131,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Per-row status icon + action/direction icon (Lucide); deviation marker (⚑) (R9)
   - [x] Editable per-row ACTION control: `-> Dest` / `<- Source` / `Delete` / `Ignore`; `sync_mode` sets defaults; deviating rows flagged (R6)
   - [ ] Inline conflict resolution via the ACTION control; `Sync` blocked until all conflicts resolved or ignored (R6)
-  - [ ] Multi-select + bulk-apply one action to selected rows (R6)
+  - [x] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
   - [x] Includes a full-fledged "Global Catalog Filters" builder
@@ -148,8 +148,8 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
   - [x] Appearance: dark / light / system theme (R7)
 - [ ] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)
-- [ ] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
-- [ ] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
+- [x] Progress modal (live from backend): overall bar; per-category remaining (copy/delete); bytes remaining; live errors counter; current file; [Stop] -> Stopping state (S5, C2)
+- [x] Summary modal: files copied / deleted / ignored / conflicts resolved / errors; duration; [View Log] [Done] -> workspace clears (C2, R6)
   - [ ] Display real `files_errored` count; link to failed `sync_log_entry` rows (C2)
   - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
 - [ ] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
