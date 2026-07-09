@@ -4,24 +4,23 @@ import (
 	"context"
 	"io"
 	"sort"
+	"time"
 
 	"synchronizer/internal/port"
 )
 
 type SyncEngine struct {
+	statePort port.StatePort
 }
 
-
-
-func NewSyncEngine() *SyncEngine {
-	return &SyncEngine{}
+func NewSyncEngine(statePort port.StatePort) *SyncEngine {
+	return &SyncEngine{
+		statePort: statePort,
+	}
 }
 
 // Scan compares the source and destination storage and returns a list of PreviewItems
 func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule) ([]port.PreviewItem, error) {
-	// A real implementation would walk both trees concurrently and merge the results.
-	// For now, we will do a simplified memory-hungry version for the test.
-	
 	matcher := NewFilterMatcher(filters)
 
 	shouldDescend := func(relDir string) bool {
@@ -75,71 +74,146 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	}
 	
 	var items []port.PreviewItem
-	
-	// Compare source against dest
-	for path, srcEntry := range srcFiles {
+
+	statesList, err := e.statePort.GetAllFileStates(mapping.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	type fileStatePair struct {
+		source *port.FileState
+		dest   *port.FileState
+	}
+	knownStates := make(map[string]*fileStatePair)
+	for i := range statesList {
+		s := &statesList[i]
+		pair, ok := knownStates[s.RelativePath]
+		if !ok {
+			pair = &fileStatePair{}
+			knownStates[s.RelativePath] = pair
+		}
+		if s.Side == "source" {
+			pair.source = s
+		} else if s.Side == "dest" {
+			pair.dest = s
+		}
+	}
+
+	isChanged := func(current port.Entry, state *port.FileState) bool {
+		if state == nil {
+			return true
+		}
+		if current.Size != state.SizeBytes {
+			return true
+		}
+		diff := current.LastModified.Sub(state.LastModified).Seconds()
+		if diff < -2.0 || diff > 2.0 {
+			return true
+		}
+		return false
+	}
+
+	allPaths := make(map[string]bool)
+	for p := range srcFiles {
+		allPaths[p] = true
+	}
+	for p := range dstFiles {
+		allPaths[p] = true
+	}
+	for p := range knownStates {
+		allPaths[p] = true
+	}
+
+	for path := range allPaths {
 		if !matcher.ShouldInclude(path) {
 			continue
 		}
-		
-		dstEntry, exists := dstFiles[path]
-		
-		item := port.PreviewItem{
-			MappingID:           mapping.ID,
-			RelativePath:        path,
-			SizeBytes:           srcEntry.Size,
-			SourceModified:      &srcEntry.LastModified,
+
+		srcEntry, srcExists := srcFiles[path]
+		dstEntry, dstExists := dstFiles[path]
+
+		var srcState, dstState *port.FileState
+		if pair := knownStates[path]; pair != nil {
+			srcState = pair.source
+			dstState = pair.dest
 		}
-		
-		if !exists {
-			item.Status = "new"
-			item.ProposedAction = "copy_to_dest"
-		} else {
+
+		srcChanged := false
+		if srcExists {
+			srcChanged = isChanged(srcEntry, srcState)
+		} else if srcState != nil {
+			srcChanged = true
+		}
+
+		dstChanged := false
+		if dstExists {
+			dstChanged = isChanged(dstEntry, dstState)
+		} else if dstState != nil {
+			dstChanged = true
+		}
+
+		if !srcExists && !dstExists {
+			continue
+		}
+
+		item := port.PreviewItem{
+			MappingID:    mapping.ID,
+			RelativePath: path,
+		}
+		if srcExists {
+			item.SizeBytes = srcEntry.Size
+			item.SourceModified = &srcEntry.LastModified
+		} else if dstExists {
+			item.SizeBytes = dstEntry.Size
+		}
+		if dstExists {
 			item.DestinationModified = &dstEntry.LastModified
-			
-			// Compare logic
-			isDifferent := false
-			if mapping.ComparisonStrategy == "size_and_date" {
-				if srcEntry.Size != dstEntry.Size || !srcEntry.LastModified.Equal(dstEntry.LastModified) {
-					isDifferent = true
-				}
-			}
-			
-			if isDifferent {
+		}
+
+		if srcExists && dstExists {
+			if srcChanged && dstChanged {
+				item.ProposedAction = "conflict"
+				item.Status = "conflict"
+			} else if srcChanged && !dstChanged {
+				item.ProposedAction = "copy_to_dest"
 				item.Status = "different"
-				// Normally we'd check if dest is newer for conflicts, but keep it simple for now
-				if srcEntry.LastModified.After(dstEntry.LastModified) {
-					item.ProposedAction = "copy_to_dest"
-				} else {
+			} else if !srcChanged && dstChanged {
+				item.ProposedAction = "copy_to_source"
+				item.Status = "different"
+			} else {
+				item.ProposedAction = "skip"
+				item.Status = "unchanged"
+			}
+		} else if srcExists && !dstExists {
+			if dstChanged {
+				if srcChanged {
 					item.ProposedAction = "conflict"
 					item.Status = "conflict"
+				} else {
+					item.ProposedAction = "delete_source"
+					item.Status = "deleted"
 				}
 			} else {
-				item.Status = "unchanged"
-				item.ProposedAction = "skip"
+				item.ProposedAction = "copy_to_dest"
+				item.Status = "new"
+			}
+		} else if !srcExists && dstExists {
+			if srcChanged {
+				if dstChanged {
+					item.ProposedAction = "conflict"
+					item.Status = "conflict"
+				} else {
+					item.ProposedAction = "delete_dest"
+					item.Status = "deleted"
+				}
+			} else {
+				item.ProposedAction = "copy_to_source"
+				item.Status = "new"
 			}
 		}
-		
+
 		item.ChosenAction = item.ProposedAction
-		items = append(items, item)
-	}
-	
-	// Check for files only in dest (deleted in source)
-	for path, dstEntry := range dstFiles {
-		if !matcher.ShouldInclude(path) {
-			continue
-		}
-		
-		if _, exists := srcFiles[path]; !exists {
-			item := port.PreviewItem{
-				MappingID:           mapping.ID,
-				RelativePath:        path,
-				SizeBytes:           dstEntry.Size,
-				DestinationModified: &dstEntry.LastModified,
-				Status:              "deleted",
-				ProposedAction:      "delete_dest",
-			}
-			item.ChosenAction = item.ProposedAction
+		if item.ProposedAction != "skip" {
 			items = append(items, item)
 		}
 	}
@@ -195,6 +269,36 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		
 		if opErr != nil {
 			return opErr
+		}
+
+		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+			srcStat, err1 := source.Stat(ctx, item.RelativePath)
+			dstStat, err2 := dest.Stat(ctx, item.RelativePath)
+			if err1 == nil && err2 == nil {
+				now := time.Now()
+				states := []port.FileState{
+					{
+						MappingID:    item.MappingID,
+						Side:         "source",
+						RelativePath: item.RelativePath,
+						SizeBytes:    srcStat.Size,
+						LastModified: srcStat.LastModified,
+						SyncedAt:     now,
+					},
+					{
+						MappingID:    item.MappingID,
+						Side:         "dest",
+						RelativePath: item.RelativePath,
+						SizeBytes:    dstStat.Size,
+						LastModified: dstStat.LastModified,
+						SyncedAt:     now,
+					},
+				}
+				e.statePort.SaveFileStates(states)
+			}
+		} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			e.statePort.DeleteFileState(item.MappingID, "source", item.RelativePath)
+			e.statePort.DeleteFileState(item.MappingID, "dest", item.RelativePath)
 		}
 	}
 	return nil

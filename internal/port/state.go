@@ -82,7 +82,9 @@ type StatePort interface {
 
 	// File State management
 	GetFileState(mappingID int64, side string, relativePath string) (*FileState, error)
+	GetAllFileStates(mappingID int64) ([]FileState, error)
 	SaveFileState(state FileState) error
+	SaveFileStates(states []FileState) error
 	DeleteFileState(mappingID int64, side string, relativePath string) error
 
 	// Preview management

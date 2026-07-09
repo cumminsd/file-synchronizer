@@ -24,7 +24,7 @@ func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter)
 
 	statePort := sqlite.NewStateAdapter(db)
 	logPort := sqlite.NewLogAdapter(db)
-	syncEngine := engine.NewSyncEngine()
+	syncEngine := engine.NewSyncEngine(statePort)
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	app := NewApp(statePort, logPort, syncEngine, storageFactory)

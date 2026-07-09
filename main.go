@@ -82,7 +82,7 @@ func main() {
 	// secretStore := secret.NewKeyringStore() // TODO: Inject when needed
 
 	// 4. Initialize Core engines and CatalogManager...
-	syncEngine := engine.NewSyncEngine()
+	syncEngine := engine.NewSyncEngine(statePort)
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	// Create an instance of the app structure (Wails backend bridge)

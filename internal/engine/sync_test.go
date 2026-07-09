@@ -111,7 +111,7 @@ func TestSyncEngine_ScanNewFile(t *testing.T) {
 		LastModified: now,
 	}
 	
-	engine := engine.NewSyncEngine()
+	engine := engine.NewSyncEngine(&MockStatePort{})
 	
 	// Execute Scan
 	preview, err := engine.Scan(context.Background(), source, dest, port.Mapping{
@@ -160,7 +160,13 @@ func TestSyncEngine_ScanModifiedFile(t *testing.T) {
 		LastModified: oldTime,
 	}
 	
-	e := engine.NewSyncEngine()
+	mockState := &MockStatePort{
+		FileStates: []port.FileState{
+			{MappingID: 0, Side: "source", RelativePath: "doc.txt", SizeBytes: 100, LastModified: oldTime},
+			{MappingID: 0, Side: "dest", RelativePath: "doc.txt", SizeBytes: 100, LastModified: oldTime},
+		},
+	}
+	e := engine.NewSyncEngine(mockState)
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
 	}, nil)
@@ -189,7 +195,13 @@ func TestSyncEngine_ScanDeletedFile(t *testing.T) {
 		LastModified: now,
 	}
 	
-	e := engine.NewSyncEngine()
+	mockState := &MockStatePort{
+		FileStates: []port.FileState{
+			{MappingID: 0, Side: "source", RelativePath: "old_file.txt", SizeBytes: 100, LastModified: now},
+			{MappingID: 0, Side: "dest", RelativePath: "old_file.txt", SizeBytes: 100, LastModified: now},
+		},
+	}
+	e := engine.NewSyncEngine(mockState)
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{}, nil)
 	
 	if len(preview) != 1 {
@@ -219,14 +231,20 @@ func TestSyncEngine_ScanUnchangedFile(t *testing.T) {
 	source.Files["same.txt"] = entry
 	dest.Files["same.txt"] = entry
 	
-	e := engine.NewSyncEngine()
+	mockState := &MockStatePort{
+		FileStates: []port.FileState{
+			{MappingID: 0, Side: "source", RelativePath: "same.txt", SizeBytes: 500, LastModified: now},
+			{MappingID: 0, Side: "dest", RelativePath: "same.txt", SizeBytes: 500, LastModified: now},
+		},
+	}
+	e := engine.NewSyncEngine(mockState)
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
 	}, nil)
 	
 	// Unchanged files should not generate preview items
 	if len(preview) != 0 {
-		t.Fatalf("expected 0 preview items, got %d", len(preview))
+		t.Fatalf("expected 0 preview items, got %d. Items: %+v", len(preview), preview)
 	}
 }
 
@@ -261,7 +279,7 @@ func TestSyncEngine_ExecuteCopyAndDeletes(t *testing.T) {
 		},
 	}
 	
-	e := engine.NewSyncEngine()
+	e := engine.NewSyncEngine(&MockStatePort{})
 	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{DryRun: false})
 	if err != nil {
 		t.Fatalf("Execute failed: %v", err)
@@ -297,7 +315,7 @@ func TestSyncEngine_ExecuteDryRun(t *testing.T) {
 		progressCalls = append(progressCalls, item.RelativePath)
 	}
 	
-	e := engine.NewSyncEngine()
+	e := engine.NewSyncEngine(&MockStatePort{})
 	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{
 		DryRun:     true,
 		OnProgress: onProgress,
@@ -344,7 +362,7 @@ func TestSyncEngine_ExecuteOrdering(t *testing.T) {
 		executionOrder = append(executionOrder, item.ChosenAction)
 	}
 
-	e := engine.NewSyncEngine()
+	e := engine.NewSyncEngine(&MockStatePort{})
 	err := e.Execute(context.Background(), source, dest, items, port.ExecuteOptions{
 		DryRun:     true, // We only care about order in this test
 		OnProgress: onProgress,
@@ -364,3 +382,56 @@ func TestSyncEngine_ExecuteOrdering(t *testing.T) {
 		t.Errorf("expected second action to be copy_to_dest, got %s", executionOrder[1])
 	}
 }
+
+// MockStatePort is an in-memory implementation of port.StatePort
+type MockStatePort struct {
+	FileStates []port.FileState
+}
+
+func (m *MockStatePort) GetAllFileStates(mappingID int64) ([]port.FileState, error) {
+	var res []port.FileState
+	for _, s := range m.FileStates {
+		if s.MappingID == mappingID {
+			res = append(res, s)
+		}
+	}
+	return res, nil
+}
+func (m *MockStatePort) SaveFileStates(states []port.FileState) error {
+	m.FileStates = append(m.FileStates, states...)
+	return nil
+}
+func (m *MockStatePort) DeleteFileState(mappingID int64, side string, relativePath string) error {
+	var filtered []port.FileState
+	for _, s := range m.FileStates {
+		if !(s.MappingID == mappingID && s.Side == side && s.RelativePath == relativePath) {
+			filtered = append(filtered, s)
+		}
+	}
+	m.FileStates = filtered
+	return nil
+}
+
+// Dummy implement the rest of port.StatePort so it compiles:
+func (m *MockStatePort) CreateCatalog(c port.Catalog) (int64, error) { return 0, nil }
+func (m *MockStatePort) GetCatalog(id int64) (*port.Catalog, error) { return nil, nil }
+func (m *MockStatePort) UpdateCatalog(c port.Catalog) error { return nil }
+func (m *MockStatePort) DeleteCatalog(id int64) error { return nil }
+func (m *MockStatePort) ListCatalogs() ([]port.Catalog, error) { return nil, nil }
+func (m *MockStatePort) CreateMapping(mapping port.Mapping) (int64, error) { return 0, nil }
+func (m *MockStatePort) UpdateMapping(mapping port.Mapping) error { return nil }
+func (m *MockStatePort) DeleteMapping(id int64) error { return nil }
+func (m *MockStatePort) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, error) { return nil, nil }
+func (m *MockStatePort) GetMapping(id int64) (*port.Mapping, error) { return nil, nil }
+func (m *MockStatePort) GetGlobalExcludes() ([]port.FilterRule, error) { return nil, nil }
+func (m *MockStatePort) GetFiltersForCatalog(catalogID int64) ([]port.FilterRule, error) { return nil, nil }
+func (m *MockStatePort) GetFiltersForMapping(mappingID int64) ([]port.FilterRule, error) { return nil, nil }
+func (m *MockStatePort) SaveFiltersForCatalog(catalogID int64, filters []port.FilterRule) error { return nil }
+func (m *MockStatePort) SaveFiltersForMapping(mappingID int64, filters []port.FilterRule) error { return nil }
+func (m *MockStatePort) GetFileState(mappingID int64, side string, relativePath string) (*port.FileState, error) { return nil, nil }
+func (m *MockStatePort) SaveFileState(state port.FileState) error { return nil }
+func (m *MockStatePort) SavePreviewItems(items []port.PreviewItem) error { return nil }
+func (m *MockStatePort) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) { return nil, nil }
+func (m *MockStatePort) DeletePreview(previewID string) error { return nil }
+func (m *MockStatePort) GetSetting(key string) (string, error) { return "", nil }
+func (m *MockStatePort) SetSetting(key string, value string) error { return nil }

@@ -268,6 +268,30 @@ func (a *StateAdapter) GetFileState(mappingID int64, side string, relativePath s
 	return &s, nil
 }
 
+func (a *StateAdapter) GetAllFileStates(mappingID int64) ([]port.FileState, error) {
+	query := `SELECT side, relative_path, size_bytes, last_modified, checksum, synced_at 
+	          FROM file_state WHERE mapping_id = ?`
+	rows, err := a.db.Query(query, mappingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var states []port.FileState
+	for rows.Next() {
+		var s port.FileState
+		s.MappingID = mappingID
+		var modified, synced string
+		if err := rows.Scan(&s.Side, &s.RelativePath, &s.SizeBytes, &modified, &s.Checksum, &synced); err != nil {
+			return nil, err
+		}
+		s.LastModified, _ = time.Parse(time.RFC3339, modified)
+		s.SyncedAt, _ = time.Parse(time.RFC3339, synced)
+		states = append(states, s)
+	}
+	return states, nil
+}
+
 func (a *StateAdapter) SaveFileState(state port.FileState) error {
 	query := `INSERT INTO file_state (mapping_id, side, relative_path, size_bytes, last_modified, checksum, synced_at) 
 	          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -282,6 +306,40 @@ func (a *StateAdapter) SaveFileState(state port.FileState) error {
 	
 	_, err := a.db.Exec(query, state.MappingID, state.Side, state.RelativePath, state.SizeBytes, modTime, state.Checksum, syncTime)
 	return err
+}
+
+func (a *StateAdapter) SaveFileStates(states []port.FileState) error {
+	if len(states) == 0 {
+		return nil
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	query := `INSERT INTO file_state (mapping_id, side, relative_path, size_bytes, last_modified, checksum, synced_at) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?)
+	          ON CONFLICT(mapping_id, side, relative_path) DO UPDATE SET 
+	          size_bytes=excluded.size_bytes, 
+	          last_modified=excluded.last_modified, 
+	          checksum=excluded.checksum, 
+	          synced_at=excluded.synced_at`
+	
+	stmt, err := tx.Prepare(query)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, state := range states {
+		modTime := state.LastModified.Format(time.RFC3339)
+		syncTime := state.SyncedAt.Format(time.RFC3339)
+		if _, err := stmt.Exec(state.MappingID, state.Side, state.RelativePath, state.SizeBytes, modTime, state.Checksum, syncTime); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (a *StateAdapter) DeleteFileState(mappingID int64, side string, relativePath string) error {
