@@ -338,36 +338,38 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		return "", fmt.Errorf("no mappings found for catalog %d", catalogID)
 	}
 
-	// For MVP, we just process the first mapping
-	mapping := mappings[0]
-
-	source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath)
-	if err != nil {
-		return "", fmt.Errorf("failed to create source adapter: %v", err)
-	}
-
-	dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to create dest adapter: %v", err)
-	}
-
+	var allItems []port.PreviewItem
 	catalogFilters, _ := a.statePort.GetFiltersForCatalog(catalogID)
-	mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
 
-	allFilters := append(catalogFilters, mappingFilters...)
+	for _, mapping := range mappings {
+		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath)
+		if err != nil {
+			return "", fmt.Errorf("failed to create source adapter for mapping %d: %v", mapping.ID, err)
+		}
 
-	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters)
-	if err != nil {
-		return "", fmt.Errorf("scan failed: %v", err)
+		dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath)
+		if err != nil {
+			return "", fmt.Errorf("failed to create dest adapter for mapping %d: %v", mapping.ID, err)
+		}
+
+		mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
+		allFilters := append(catalogFilters, mappingFilters...)
+
+		items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters)
+		if err != nil {
+			return "", fmt.Errorf("scan failed for mapping %d: %v", mapping.ID, err)
+		}
+
+		allItems = append(allItems, items...)
 	}
 
 	sessionID := uuid.New().String()
 
-	for i := range items {
-		items[i].PreviewID = sessionID
+	for i := range allItems {
+		allItems[i].PreviewID = sessionID
 	}
 
-	if err := a.statePort.SavePreviewItems(items); err != nil {
+	if err := a.statePort.SavePreviewItems(allItems); err != nil {
 		return "", fmt.Errorf("failed to save preview items: %v", err)
 	}
 
@@ -518,7 +520,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 
 		entry := port.SyncLogEntry{
 			SyncLogID:   logID,
-			MappingID:   mappingID,
+			MappingID:   item.MappingID,
 			Timestamp:   time.Now(),
 			Action:      item.ChosenAction,
 			FilePath:    item.RelativePath,
@@ -577,21 +579,35 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		OnProgress: progressCallback,
 	}
 
-	// We need source and dest adapters
-	m, mapErr := a.statePort.GetMapping(mappingID)
-	if mapErr != nil {
-		return nil, fmt.Errorf("failed to get mapping: %v", mapErr)
+	// Group items by MappingID
+	itemsByMapping := make(map[int64][]port.PreviewItem)
+	for _, item := range items {
+		itemsByMapping[item.MappingID] = append(itemsByMapping[item.MappingID], item)
 	}
-
-	source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath)
-	dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath)
 
 	syncCtx, cancel := context.WithCancel(a.ctx)
 	a.syncMu.Lock()
 	a.syncCancel = cancel
 	a.syncMu.Unlock()
 
-	execErr := a.syncEngine.Execute(syncCtx, source, dest, items, opts)
+	var finalExecErr error
+
+	for mID, mappingItems := range itemsByMapping {
+		m, mapErr := a.statePort.GetMapping(mID)
+		if mapErr != nil {
+			finalExecErr = fmt.Errorf("failed to get mapping %d: %v", mID, mapErr)
+			break
+		}
+
+		source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath)
+		dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath)
+
+		err := a.syncEngine.Execute(syncCtx, source, dest, mappingItems, opts)
+		if err != nil {
+			finalExecErr = err
+			break
+		}
+	}
 
 	a.syncMu.Lock()
 	a.syncCancel = nil
@@ -599,19 +615,19 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	cancel()
 
 	// Finalize SyncLog
-	finishedAt := time.Now()
 	syncLog.ID = logID
-	syncLog.FinishedAt = &finishedAt
+	now = time.Now()
+	syncLog.FinishedAt = &now
 	syncLog.FilesCopied = filesCopied
 	syncLog.FilesDeleted = filesDeleted
 	syncLog.FilesErrored = filesErrored
 
-	if execErr != nil {
-		if errors.Is(execErr, context.Canceled) {
+	if finalExecErr != nil {
+		if errors.Is(finalExecErr, context.Canceled) {
 			syncLog.Status = "cancelled"
 		} else {
-			syncLog.Status = "error"
-			syncLog.ErrorMessage = execErr.Error()
+			syncLog.Status = "failed"
+			syncLog.ErrorMessage = finalExecErr.Error()
 		}
 	} else {
 		syncLog.Status = "success"
@@ -619,8 +635,8 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 
 	_ = a.logPort.UpdateSyncLog(syncLog)
 
-	if execErr != nil && !errors.Is(execErr, context.Canceled) {
-		return nil, fmt.Errorf("sync execution failed: %v", execErr)
+	if finalExecErr != nil && !errors.Is(finalExecErr, context.Canceled) {
+		return nil, fmt.Errorf("sync execution failed: %v", finalExecErr)
 	}
 
 	// Clean up session from DB
