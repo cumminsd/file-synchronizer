@@ -141,8 +141,8 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Mapping state persistence issues resolved
   - [x] Endpoints (source/destination type + path + Browse picker)
   - [x] Comparison-strategy selector (`Size & Date` / `Checksum`); S3 size-only notice surfaced inline (R2, R4)
-  - [ ] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
-  - [ ] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
+  - [x] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
+  - [x] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
 - [x] Settings modal
   - [x] Global excludes migrated from here to a full-fledged "Global Catalog Filters" builder in the Catalog Modal (S6, R3, R5)
   - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
