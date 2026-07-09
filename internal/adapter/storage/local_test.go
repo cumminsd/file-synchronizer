@@ -120,3 +120,67 @@ func TestLocalDiskAdapter_ReadWriteDelete(t *testing.T) {
 		t.Errorf("expected Stat to fail after DeleteFile")
 	}
 }
+
+func TestLocalDiskAdapter_CapabilitiesAndHash(t *testing.T) {
+	dir := t.TempDir()
+	adapter := storage.NewLocalDiskAdapter()
+	
+	caps := adapter.Capabilities()
+	if !caps.ModifiedTime || !caps.ContentHash || caps.HashAlgorithm != "sha256" {
+		t.Errorf("Unexpected capabilities: %+v", caps)
+	}
+
+	ctx := context.Background()
+	path := filepath.Join(dir, "test.txt")
+	
+	w, _ := adapter.OpenWriter(ctx, path)
+	w.Write([]byte("hello hash"))
+	w.Close()
+	
+	stat, err := adapter.Stat(ctx, path)
+	if err != nil {
+		t.Fatalf("Stat failed: %v", err)
+	}
+	if stat.Size == 0 {
+		t.Errorf("Expected stat to work")
+	}
+}
+
+func TestLocalDiskAdapter_Walk_ShouldDescend(t *testing.T) {
+	dir := t.TempDir()
+	adapter := storage.NewLocalDiskAdapter()
+
+	files := []string{
+		"file1.txt",
+		"node_modules/file2.txt",
+		"src/file3.txt",
+	}
+
+	for _, f := range files {
+		path := filepath.Join(dir, f)
+		os.MkdirAll(filepath.Dir(path), 0755)
+		os.WriteFile(path, []byte("hello"), 0644)
+	}
+
+	shouldDescend := func(relDir string) bool {
+		return relDir != "node_modules"
+	}
+
+	ctx := context.Background()
+	entriesCh, _ := adapter.Walk(ctx, dir, shouldDescend)
+
+	var foundFiles []string
+	for entry := range entriesCh {
+		foundFiles = append(foundFiles, entry.RelativePath)
+	}
+
+	if len(foundFiles) != 2 {
+		t.Errorf("expected 2 files (ignoring node_modules), got %d: %v", len(foundFiles), foundFiles)
+	}
+	for _, f := range foundFiles {
+		if f == "node_modules/file2.txt" {
+			t.Errorf("node_modules was not skipped!")
+		}
+	}
+}
+

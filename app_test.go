@@ -13,7 +13,7 @@ import (
 )
 
 func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter) {
-	db, err := sqlite.Open("file::memory:?cache=shared")
+	db, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatalf("failed to open in-memory db: %v", err)
 	}
@@ -131,4 +131,72 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	if err == nil {
 		t.Errorf("expected error getting results for completed/cleaned up session")
 	}
+}
+
+func TestApp_CatalogAndMappingAPIs(t *testing.T) {
+	app, _, _ := setupTestApp(t)
+
+	// Save Catalog
+	cat, err := app.SaveCatalog(CatalogDTO{
+		Name:     "API Cat",
+		SyncMode: "mirror",
+	})
+	if err != nil {
+		t.Fatalf("SaveCatalog failed: %v", err)
+	}
+
+	// List Catalogs
+	cats, err := app.ListCatalogs()
+	if err != nil || len(cats) != 1 {
+		t.Fatalf("ListCatalogs failed")
+	}
+
+	// Save Mapping
+	m, err := app.SaveMapping(MappingDTO{
+		CatalogID:  cat.ID,
+		Name:       "API Map",
+		SourceType: "local",
+	})
+	if err != nil {
+		t.Fatalf("SaveMapping failed: %v", err)
+	}
+
+	// Get Mappings
+	maps, err := app.GetMappings(cat.ID)
+	if err != nil || len(maps) != 1 {
+		t.Fatalf("GetMappings failed")
+	}
+
+	// Delete Mapping
+	err = app.DeleteMapping(m.ID)
+	if err != nil {
+		t.Fatalf("DeleteMapping failed: %v", err)
+	}
+
+	// Delete Catalog
+	err = app.DeleteCatalog(cat.ID)
+	if err != nil {
+		t.Fatalf("DeleteCatalog failed: %v", err)
+	}
+}
+
+func TestApp_SettingsAPI(t *testing.T) {
+	app, _, _ := setupTestApp(t)
+
+	err := app.SetSetting("theme", "light")
+	if err != nil {
+		t.Fatalf("SetSetting failed: %v", err)
+	}
+
+	val, err := app.GetSetting("theme")
+	if err != nil || val != "light" {
+		t.Fatalf("GetSetting failed")
+	}
+}
+
+func TestApp_CancelSync(t *testing.T) {
+	app, _, _ := setupTestApp(t)
+	
+	// Simply ensure it doesn't panic when no sync is running
+	app.CancelSync()
 }
