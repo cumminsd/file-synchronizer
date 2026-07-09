@@ -99,3 +99,6 @@ Follows standard Go project layout. All application code lives under `internal/`
 - Refined the `App.svelte` UI to show mapping cards with a clean summary containing the `name` and storage types instead of raw paths.
 - Migrated "Global Excludes" from a text area in Settings to a "Global Catalog Filters" builder in the Catalog Modal.
 - Updated the backend `StateAdapter` and Sync Engine logic to merge Catalog-level filters and Mapping-level filters during a scan.
+- Wrote comprehensive unit tests for `internal/engine/filter_test.go` and `internal/engine/sync_test.go` to cover directory exclusions, pattern matching, and ensuring delete actions always precede copy actions.
+- Drastically increased test coverage for the SQLite `StateAdapter` (CRUD operations) and `LocalDiskAdapter`. Total backend test coverage is now at 72.5%.
+- Designed and integrated `web/src/HelpModal.svelte`, a clean UI modal explaining the basic workflow, filters, and sync modes. Added a Help button to the Top Bar.

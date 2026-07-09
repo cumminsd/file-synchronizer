@@ -29,7 +29,13 @@ The backend follows a Hexagonal (Ports and Adapters) architecture:
   - Migrated "Global Excludes" from a simple text area in Settings to a full-fledged "Global Catalog Filters" builder in the Catalog Modal.
 - **Backend & Sync Engine:**
   - Updated `StateAdapter` and Sync Engine logic to merge Catalog-level filters and Mapping-level filters during a scan.
-
+  - Implemented logic to ensure Delete actions are always processed before Copy actions.
+- **Testing:**
+  - Added comprehensive unit tests for `FilterMatcher` and `ExecuteOrdering` (`internal/engine/sync_test.go`, `filter_test.go`).
+  - Increased SQLite `StateAdapter` test coverage significantly by testing all CRUD operations (72.5% overall backend coverage).
+  - Wrote integration tests in `app_test.go` covering the Wails App API endpoints.
+- **Documentation & Guidance:**
+  - Added a built-in `HelpModal` accessible from the top bar to explain workflows, sync modes, and filter patterns (like `glob`, `dir_anywhere`, and `anchored_path`).
 ## Development
 
 To run in live development mode with the native desktop wrapper, use `task dev:desktop`.

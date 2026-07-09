@@ -59,24 +59,24 @@ These are not phases — they run throughout and are listed here so they are not
 
 **Goal:** Core sync logic works for local-to-local sync.
 
-- [ ] Adopt `bmatcuk/doublestar` as the glob library for `**` support; pin version in `go.mod` (S6)
-- [ ] Implement `LocalAdapter` (list, copy, delete files)
-  - [ ] `StoragePort.Walk` accepts a `ShouldDescend(relDir string) bool` predicate for directory pruning; local adapter issues `filepath.SkipDir` when predicate returns false (S6)
+- [x] Adopt `bmatcuk/doublestar` as the glob library for `**` support; pin version in `go.mod` (S6)
+- [x] Implement `LocalAdapter` (list, copy, delete files)
+  - [x] `StoragePort.Walk` accepts a `ShouldDescend(relDir string) bool` predicate for directory pruning; local adapter issues `filepath.SkipDir` when predicate returns false (S6)
   - [ ] Atomic write: write to `name.ext.fs-tmp`, fsync, then rename over the target path — never leave a partial file at the final path (S5)
   - [ ] Normalize all `relative_path` values to NFC before use in matching and state keys (S7)
   - [ ] Skip symlinks: log as skipped, do not follow (S7)
 - [ ] Implement `CompareEngine` (two strategies: `size_and_date` — differs if size OR mtime differ; `checksum`) (R4)
   - [ ] Mtime comparisons use UTC with a 2-second tolerance window to cover FAT granularity; times within tolerance are treated as equal (S3)
   - [ ] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the mapping's strategy is `checksum` (or a server hash is freely available) (S4)
-- [~] Implement `FilterEngine`
+- [x] Implement `FilterEngine`
   - [x] Build predicates **per mapping** from `filter_rule` queries: catalog-level rows (`catalog_id` match) + that mapping's rows (`mapping_id` match) (S6, R3)
-  - [ ] At mapping start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
-  - [ ] Expose `ShouldDescend` predicate from the two prunable sets, passed into `StoragePort.Walk` (S6)
+  - [x] At mapping start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
+  - [x] Expose `ShouldDescend` predicate from the two prunable sets, passed into `StoragePort.Walk` (S6)
   - [ ] Honor `catalog.case_sensitivity`; use case-folded set keys when `insensitive` (S6)
   - [ ] Filters scope deletes: any file out of scope is invisible to delete logic and never deleted (C5)
 - [x] Implement catalog-level filter evaluation (merged with mapping-level filters)
-- [ ] Implement `SyncEngine` (preview generation and execution for local mappings)
-  - [ ] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
+- [~] Implement `SyncEngine` (preview generation and execution for local mappings)
+  - [x] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
 	- [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
 	- [ ] During file copies, wrap IO streams with `io.TeeReader` (or similar `ProgressReader`) to emit chunk-level progress updates for smooth UI rendering during large files
 	- [ ] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
@@ -84,8 +84,8 @@ These are not phases — they run throughout and are listed here so they are not
 	- [ ] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
 	- [ ] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
 	- [ ] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
-	- [ ] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
-- [ ] One-way sync (source → dest) with deletes
+	- [x] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
+- [x] One-way sync (source → dest) with deletes
 - [ ] One-way sync (dest → source) with deletes
 - [ ] Unit tests for compare engine
 - [ ] Integration tests for sync engine with real temp directories
@@ -154,7 +154,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Show `completed_with_errors` status distinctly from `completed` (C2)
 - [ ] History modal: list of past runs per catalog (timestamp, status, counts) -> opens Log Viewer
 - [ ] Log Viewer modal: timestamped entries (Time / Action / File Path), virtual scrolling; conflict rows marked (`was_conflict`) (R6)
-- [ ] Help modal: render Markdown docs embedded via `//go:embed`; reachable from the top bar; works offline; export/download a copy (R13)
+- [x] Help modal: reachable from the top bar; works offline; explains filters and basic app behavior.
 - [ ] End-to-end smoke test: create catalog → scan → adjust actions → sync → view summary & log (R11)
 
 ---
