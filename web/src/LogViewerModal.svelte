@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
-  import { X, FileText, AlertCircle, Search } from 'lucide-svelte';
-  import { GetSyncLogEntries } from '../wailsjs/go/main/App.js';
+  import { X, FileText, AlertCircle, Search, Download } from 'lucide-svelte';
+  import { GetSyncLogEntries, ExportSyncLogCSV } from '../wailsjs/go/main/App.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
 
   export let show = false;
@@ -55,6 +55,14 @@
     dispatch('close');
   }
 
+  async function exportToCSV() {
+    try {
+      await ExportSyncLogCSV(logId);
+    } catch (e) {
+      error = "Failed to export: " + e;
+    }
+  }
+
   function handleBackdropClick(e) {
     if (e.target.classList.contains('modal-backdrop')) {
       handleClose();
@@ -78,18 +86,23 @@
 {#if show}
 <div class="modal-backdrop" on:click={handleBackdropClick} role="dialog" aria-modal="true" tabindex="-1" on:keydown={(e) => e.key === 'Escape' && handleClose()}>
   <div class="modal-content" style="max-width: 900px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
-    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-      <h2 style="display: flex; align-items: center; gap: 8px;"><FileText size={20} /> Sync Log Viewer</h2>
+    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 16px;">
+      <h2 style="display: flex; align-items: center; gap: 8px; margin: 0;"><FileText size={20} /> Sync Log</h2>
       
-      <div style="flex: 1; max-width: 400px; margin: 0 24px; position: relative;">
-        <Search size={16} style="position: absolute; left: 10px; top: 10px; color: var(--text-muted);" />
-        <input 
-          type="text" 
-          class="text-input" 
-          placeholder="Search path or action..." 
-          bind:value={searchQuery}
-          style="width: 100%; padding-left: 36px; height: 36px;"
-        />
+      <div style="display: flex; gap: 12px; align-items: center; flex: 1; justify-content: flex-end; margin: 0 24px;">
+        <div style="flex: 1; max-width: 400px; position: relative;">
+          <Search size={16} style="position: absolute; left: 10px; top: 10px; color: var(--text-muted);" />
+          <input 
+            type="text" 
+            class="text-input" 
+            placeholder="Search path or action..." 
+            bind:value={searchQuery}
+            style="width: 100%; padding-left: 36px; height: 36px;"
+          />
+        </div>
+        <button class="btn btn-secondary" on:click={exportToCSV} style="display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 36px; cursor: pointer;">
+          <Download size={16} /> Export
+        </button>
       </div>
 
       <button class="btn-icon" on:click={handleClose} aria-label="Close modal"><X size={20} /></button>

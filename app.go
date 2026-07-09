@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"sync"
 	"time"
 
+	"synchronizer/internal/port"
+
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"synchronizer/internal/port"
 )
 
 // previewSession holds the memory state for an active scan
@@ -95,9 +98,9 @@ func (a *App) beforeClose(ctx context.Context) bool {
 }
 
 type CatalogDTO struct {
-	ID              int64  `json:"id"`
-	Name            string `json:"name"`
-	Description     string `json:"description"`
+	ID              int64           `json:"id"`
+	Name            string          `json:"name"`
+	Description     string          `json:"description"`
 	SyncMode        string          `json:"sync_mode"`
 	CaseSensitivity string          `json:"case_sensitivity"`
 	Filters         []FilterRuleDTO `json:"filters"`
@@ -132,17 +135,17 @@ type PreviewItemDTO struct {
 }
 
 type SyncLogDTO struct {
-	ID             int64      `json:"id"`
-	CatalogID      int64      `json:"catalog_id"`
-	StartedAt      time.Time  `json:"started_at"`
-	FinishedAt     *time.Time `json:"finished_at"`
-	Status         string     `json:"status"`
-	FilesCopied    int        `json:"files_copied"`
-	FilesDeleted   int        `json:"files_deleted"`
-	FilesIgnored   int        `json:"files_ignored"`
-	FilesConflicted int       `json:"files_conflicted"`
-	FilesErrored   int        `json:"files_errored"`
-	ErrorMessage   string     `json:"error_message"`
+	ID              int64      `json:"id"`
+	CatalogID       int64      `json:"catalog_id"`
+	StartedAt       time.Time  `json:"started_at"`
+	FinishedAt      *time.Time `json:"finished_at"`
+	Status          string     `json:"status"`
+	FilesCopied     int        `json:"files_copied"`
+	FilesDeleted    int        `json:"files_deleted"`
+	FilesIgnored    int        `json:"files_ignored"`
+	FilesConflicted int        `json:"files_conflicted"`
+	FilesErrored    int        `json:"files_errored"`
+	ErrorMessage    string     `json:"error_message"`
 }
 
 type SyncLogEntryDTO struct {
@@ -250,7 +253,7 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get filters for mapping %d: %v", m.ID, err)
 		}
-		
+
 		var filterDTOs []FilterRuleDTO
 		for _, f := range dbFilters {
 			filterDTOs = append(filterDTOs, FilterRuleDTO{
@@ -334,7 +337,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	if len(mappings) == 0 {
 		return "", fmt.Errorf("no mappings found for catalog %d", catalogID)
 	}
-	
+
 	// For MVP, we just process the first mapping
 	mapping := mappings[0]
 
@@ -342,7 +345,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to create source adapter: %v", err)
 	}
-	
+
 	dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to create dest adapter: %v", err)
@@ -350,7 +353,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 
 	catalogFilters, _ := a.statePort.GetFiltersForCatalog(catalogID)
 	mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
-	
+
 	allFilters := append(catalogFilters, mappingFilters...)
 
 	items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters)
@@ -359,11 +362,11 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	}
 
 	sessionID := uuid.New().String()
-	
+
 	for i := range items {
 		items[i].PreviewID = sessionID
 	}
-	
+
 	if err := a.statePort.SavePreviewItems(items); err != nil {
 		return "", fmt.Errorf("failed to save preview items: %v", err)
 	}
@@ -417,7 +420,7 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 			}
 			mappingNames[it.MappingID] = name
 		}
-		
+
 		dtos = append(dtos, PreviewItemDTO{
 			ID:             int64(i + 1),
 			MappingName:    name,
@@ -432,18 +435,18 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 }
 
 type SyncSummary struct {
-	FilesCopied  int    `json:"files_copied"`
-	FilesDeleted int    `json:"files_deleted"`
-	BytesCopied  int64  `json:"bytes_copied"`
-	BytesDeleted int64  `json:"bytes_deleted"`
+	FilesCopied      int    `json:"files_copied"`
+	FilesDeleted     int    `json:"files_deleted"`
+	BytesCopied      int64  `json:"bytes_copied"`
+	BytesDeleted     int64  `json:"bytes_deleted"`
 	TotalItems       int    `json:"total_items"`
 	TotalBytes       int64  `json:"total_bytes"`
 	FilesUnprocessed int    `json:"files_unprocessed"`
 	BytesUnprocessed int64  `json:"bytes_unprocessed"`
 	FilesScanned     int    `json:"files_scanned"`
-	Status       string `json:"status"`
-	ErrorMessage string `json:"error_message,omitempty"`
-	IsDryRun     bool   `json:"is_dry_run"`
+	Status           string `json:"status"`
+	ErrorMessage     string `json:"error_message,omitempty"`
+	IsDryRun         bool   `json:"is_dry_run"`
 }
 
 // Sync executes the sync plan
@@ -453,14 +456,14 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	if err != nil || len(items) == 0 {
 		return nil, fmt.Errorf("preview session not found or empty")
 	}
-	
+
 	mappingID := items[0].MappingID
-	
+
 	mapping, err := a.statePort.GetMapping(mappingID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve catalog id from mapping: %v", err)
 	}
-	
+
 	// Create a SyncLog entry
 	now := time.Now()
 	syncLog := port.SyncLog{
@@ -468,7 +471,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		StartedAt: now,
 		Status:    "running",
 	}
-	
+
 	logID, err := a.logPort.CreateSyncLog(syncLog)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sync log: %v", err)
@@ -478,15 +481,15 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	filesDeleted := 0
 	var bytesCopied int64 = 0
 	var bytesDeleted int64 = 0
-	
+
 	filesScanned := len(items)
 	var totalItems int = 0
 	var totalBytes int64 = 0
-	
+
 	// Pre-calculate totals for items that will actually be processed
 	for _, it := range items {
-		if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" || 
-		   it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
+		if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" ||
+			it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
 			totalItems++
 			totalBytes += it.SizeBytes
 		}
@@ -496,12 +499,12 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	var processedBytes int64 = 0
 
 	progressCallback := func(item port.PreviewItem, execErr error) {
-		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" || 
-		   item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" ||
+			item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
 			processedItems++
 			processedBytes += item.SizeBytes
 		}
-		
+
 		// Log each item as it is processed
 		detail := "success"
 		errorStr := ""
@@ -509,7 +512,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			detail = execErr.Error()
 			errorStr = execErr.Error()
 		}
-		
+
 		entry := port.SyncLogEntry{
 			SyncLogID:   logID,
 			MappingID:   mappingID,
@@ -519,7 +522,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			Detail:      detail,
 			WasConflict: item.Status == "conflict",
 		}
-		
+
 		if dryRun {
 			entry.Detail = "(DRY RUN) " + entry.Detail
 			// Simulate realistic file processing time for UI
@@ -527,7 +530,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
 				// Base delay + 50ms per MB (max 1s)
 				mb := float64(item.SizeBytes) / (1024 * 1024)
-				calcDelay := 10 + int(mb * 50)
+				calcDelay := 10 + int(mb*50)
 				if calcDelay > 1000 {
 					calcDelay = 1000
 				}
@@ -538,9 +541,9 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			// 10x faster for dry run testing
 			time.Sleep(delay / 10)
 		}
-		
+
 		_ = a.logPort.WriteLogEntry(entry)
-		
+
 		if execErr == nil {
 			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
 				filesCopied++
@@ -550,7 +553,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 				bytesDeleted += item.SizeBytes
 			}
 		}
-		
+
 		if !a.isTest {
 			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
 				"processed_items": processedItems,
@@ -582,9 +585,9 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	a.syncMu.Lock()
 	a.syncCancel = cancel
 	a.syncMu.Unlock()
-	
+
 	execErr := a.syncEngine.Execute(syncCtx, source, dest, items, opts)
-	
+
 	a.syncMu.Lock()
 	a.syncCancel = nil
 	a.syncMu.Unlock()
@@ -596,7 +599,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	syncLog.FinishedAt = &finishedAt
 	syncLog.FilesCopied = filesCopied
 	syncLog.FilesDeleted = filesDeleted
-	
+
 	if execErr != nil {
 		if errors.Is(execErr, context.Canceled) {
 			syncLog.Status = "cancelled"
@@ -607,7 +610,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	} else {
 		syncLog.Status = "success"
 	}
-	
+
 	_ = a.logPort.UpdateSyncLog(syncLog)
 
 	if execErr != nil && !errors.Is(execErr, context.Canceled) {
@@ -642,21 +645,21 @@ func (a *App) GetSyncLogs(catalogID int64, limit int) ([]SyncLogDTO, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get sync logs: %v", err)
 	}
-	
+
 	dtos := make([]SyncLogDTO, 0, len(logs))
 	for _, l := range logs {
 		dtos = append(dtos, SyncLogDTO{
-			ID:             l.ID,
-			CatalogID:      l.CatalogID,
-			StartedAt:      l.StartedAt,
-			FinishedAt:     l.FinishedAt,
-			Status:         l.Status,
-			FilesCopied:    l.FilesCopied,
-			FilesDeleted:   l.FilesDeleted,
-			FilesIgnored:   l.FilesIgnored,
+			ID:              l.ID,
+			CatalogID:       l.CatalogID,
+			StartedAt:       l.StartedAt,
+			FinishedAt:      l.FinishedAt,
+			Status:          l.Status,
+			FilesCopied:     l.FilesCopied,
+			FilesDeleted:    l.FilesDeleted,
+			FilesIgnored:    l.FilesIgnored,
 			FilesConflicted: l.FilesConflicted,
-			FilesErrored:   l.FilesErrored,
-			ErrorMessage:   l.ErrorMessage,
+			FilesErrored:    l.FilesErrored,
+			ErrorMessage:    l.ErrorMessage,
 		})
 	}
 	return dtos, nil
@@ -671,7 +674,7 @@ func (a *App) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]SyncLogEn
 	if err != nil {
 		return nil, fmt.Errorf("failed to get sync log entries: %v", err)
 	}
-	
+
 	dtos := make([]SyncLogEntryDTO, 0, len(entries))
 	for _, e := range entries {
 		dtos = append(dtos, SyncLogEntryDTO{
@@ -686,4 +689,51 @@ func (a *App) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]SyncLogEn
 		})
 	}
 	return dtos, nil
+}
+
+// ExportSyncLogCSV exports the entire log to a user-selected CSV file
+func (a *App) ExportSyncLogCSV(syncLogID int64) error {
+	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Export Sync Log",
+		DefaultFilename: fmt.Sprintf("synclog_%d.csv", syncLogID),
+		Filters: []runtime.FileFilter{
+			{DisplayName: "CSV Files", Pattern: "*.csv"},
+		},
+	})
+
+	if err != nil {
+		return fmt.Errorf("failed to open save dialog: %v", err)
+	}
+	if filePath == "" {
+		return nil // User cancelled
+	}
+
+	entries, err := a.logPort.GetSyncLogEntries(syncLogID, 0, 10000000)
+	if err != nil {
+		return fmt.Errorf("failed to get log entries: %v", err)
+	}
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to create file: %v", err)
+	}
+	defer file.Close()
+
+	writer := csv.NewWriter(file)
+	defer writer.Flush()
+
+	// Write header
+	writer.Write([]string{"Timestamp", "Action", "Was Conflict", "File Path", "Detail"})
+
+	for _, e := range entries {
+		writer.Write([]string{
+			e.Timestamp.Format(time.RFC3339),
+			e.Action,
+			fmt.Sprintf("%t", e.WasConflict),
+			e.FilePath,
+			e.Detail,
+		})
+	}
+
+	return nil
 }

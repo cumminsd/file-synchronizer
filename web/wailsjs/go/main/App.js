@@ -14,6 +14,10 @@ export function DeleteMapping(arg1) {
   return window['go']['main']['App']['DeleteMapping'](arg1);
 }
 
+export function ExportSyncLogCSV(arg1) {
+  return window['go']['main']['App']['ExportSyncLogCSV'](arg1);
+}
+
 export function GetMappings(arg1) {
   return window['go']['main']['App']['GetMappings'](arg1);
 }

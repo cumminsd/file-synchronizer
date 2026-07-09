@@ -84,7 +84,7 @@
                 <td>{formatDate(log.started_at)}</td>
                 <td>
                   <div style="display: flex; align-items: center; gap: 6px; font-weight: 500;">
-                    {#if log.status === 'completed'}
+                    {#if log.status === 'success' || log.status === 'completed'}
                       <CheckCircle size={14} color="var(--success-base)" /> <span style="color: var(--success-base);">Completed</span>
                     {:else if log.status === 'completed_with_errors'}
                       <FileWarning size={14} color="var(--warning-base)" /> <span style="color: var(--warning-base);">With Errors</span>

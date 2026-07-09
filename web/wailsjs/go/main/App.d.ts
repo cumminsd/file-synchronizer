@@ -8,6 +8,8 @@ export function DeleteCatalog(arg1:number):Promise<void>;
 
 export function DeleteMapping(arg1:number):Promise<void>;
 
+export function ExportSyncLogCSV(arg1:number):Promise<void>;
+
 export function GetMappings(arg1:number):Promise<Array<main.MappingDTO>>;
 
 export function GetScanResults(arg1:string):Promise<Array<main.PreviewItemDTO>>;
