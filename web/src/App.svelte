@@ -3,7 +3,7 @@
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2 } from 'lucide-svelte';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, CornerDownRight, Edit2, Trash2, HelpCircle } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -11,6 +11,7 @@
   import AlertModal from './AlertModal.svelte';
   import SyncProgressModal from './SyncProgressModal.svelte';
   import SyncSummaryModal from './SyncSummaryModal.svelte';
+  import HelpModal from './HelpModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -119,8 +120,8 @@
   
   let showMappingModal = false;
   let editingMapping = null;
-
   let showSettingsModal = false;
+  let showHelpModal = false;
 
   let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
   let alertDialog = { show: false, title: '', message: '' };
@@ -426,6 +427,11 @@
   on:error={(e) => promptAlert("Error", e.detail)}
 />
 
+<HelpModal
+  show={showHelpModal}
+  on:close={() => showHelpModal = false}
+/>
+
 <ConfirmModal 
   show={confirmDialog.show} 
   title={confirmDialog.title} 
@@ -484,6 +490,7 @@
       <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 8px;"></div>
 
       <button class="btn" on:click={() => showSettingsModal = true}><Settings size={16} /> Global Settings</button>
+      <button class="btn-icon" title="Help & Guides" on:click={() => showHelpModal = true}><HelpCircle size={16} /></button>
     </div>
     
     <div class="topbar-right">
