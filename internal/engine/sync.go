@@ -21,8 +21,14 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	// A real implementation would walk both trees concurrently and merge the results.
 	// For now, we will do a simplified memory-hungry version for the test.
 	
-	srcCh, srcErrs := source.Walk(ctx, mapping.SourcePath, nil)
-	dstCh, dstErrs := dest.Walk(ctx, mapping.DestinationPath, nil)
+	matcher := NewFilterMatcher(filters)
+
+	shouldDescend := func(relDir string) bool {
+		return matcher.ShouldDescend(relDir)
+	}
+	
+	srcCh, srcErrs := source.Walk(ctx, mapping.SourcePath, shouldDescend)
+	dstCh, dstErrs := dest.Walk(ctx, mapping.DestinationPath, shouldDescend)
 	
 	srcFiles := make(map[string]port.Entry)
 	dstFiles := make(map[string]port.Entry)
@@ -71,6 +77,10 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	
 	// Compare source against dest
 	for path, srcEntry := range srcFiles {
+		if !matcher.ShouldInclude(path) {
+			continue
+		}
+		
 		dstEntry, exists := dstFiles[path]
 		
 		item := port.PreviewItem{
@@ -117,6 +127,10 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	
 	// Check for files only in dest (deleted in source)
 	for path, dstEntry := range dstFiles {
+		if !matcher.ShouldInclude(path) {
+			continue
+		}
+		
 		if _, exists := srcFiles[path]; !exists {
 			item := port.PreviewItem{
 				MappingID:           mapping.ID,
