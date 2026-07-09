@@ -30,5 +30,5 @@ type StoragePort interface {
 }
 
 type StorageFactory interface {
-	CreateAdapter(adapterType string, basePath string) (StoragePort, error)
+	CreateAdapter(adapterType string, basePath string, credentials map[string]string) (StoragePort, error)
 }

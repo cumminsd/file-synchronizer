@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -35,15 +36,17 @@ type App struct {
 	syncCancel     context.CancelFunc
 	syncMu         sync.Mutex
 	isTest         bool
+	secretStore    port.SecretStore
 }
 
 // NewApp creates a new App application struct
-func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory) *App {
+func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore) *App {
 	return &App{
 		statePort:      state,
 		logPort:        logP,
 		syncEngine:     e,
 		storageFactory: sf,
+		secretStore:    sec,
 	}
 }
 
@@ -107,15 +110,17 @@ type CatalogDTO struct {
 }
 
 type MappingDTO struct {
-	ID                 int64           `json:"id"`
-	CatalogID          int64           `json:"catalog_id"`
-	Name               string          `json:"name"`
-	SourceType         string          `json:"source_type"`
-	SourcePath         string          `json:"source_path"`
-	DestinationType    string          `json:"destination_type"`
-	DestinationPath    string          `json:"destination_path"`
-	ComparisonStrategy string          `json:"comparison_strategy"`
-	Filters            []FilterRuleDTO `json:"filters"`
+	ID                     int64             `json:"id"`
+	CatalogID              int64             `json:"catalog_id"`
+	Name                   string            `json:"name"`
+	SourceType             string            `json:"source_type"`
+	SourcePath             string            `json:"source_path"`
+	SourceCredentials      map[string]string `json:"source_credentials,omitempty"`
+	DestinationType        string            `json:"destination_type"`
+	DestinationPath        string            `json:"destination_path"`
+	DestinationCredentials map[string]string `json:"destination_credentials,omitempty"`
+	ComparisonStrategy     string            `json:"comparison_strategy"`
+	Filters                []FilterRuleDTO   `json:"filters"`
 }
 
 type FilterRuleDTO struct {
@@ -278,6 +283,19 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	return dtos, nil
 }
 
+func (a *App) getCredentials(mappingID int64, side string) map[string]string {
+	if a.secretStore == nil {
+		return nil
+	}
+	val, err := a.secretStore.Fetch(fmt.Sprintf("mapping_%d_%s", mappingID, side))
+	if err == nil && val != "" {
+		var creds map[string]string
+		json.Unmarshal([]byte(val), &creds)
+		return creds
+	}
+	return nil
+}
+
 // SaveMapping creates or updates a mapping.
 func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 	m := port.Mapping{
@@ -302,6 +320,26 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 			return dto, fmt.Errorf("failed to update mapping: %v", err)
 		}
 	}
+
+	// Handle Credentials
+	saveCreds := func(side string, newCreds map[string]string) {
+		if newCreds == nil || len(newCreds) == 0 {
+			return
+		}
+		// Merge with existing
+		if existing := a.getCredentials(dto.ID, side); existing != nil {
+			for k, v := range existing {
+				if newCreds[k] == "" {
+					newCreds[k] = v // Keep existing if new is blank
+				}
+			}
+		}
+		b, _ := json.Marshal(newCreds)
+		a.secretStore.Store(fmt.Sprintf("mapping_%d_%s", dto.ID, side), string(b))
+	}
+
+	saveCreds("source", dto.SourceCredentials)
+	saveCreds("dest", dto.DestinationCredentials)
 
 	// Save filters
 	var rules []port.FilterRule
@@ -348,12 +386,14 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	syncMode := catalog.SyncMode
 
 	for _, mapping := range mappings {
-		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath)
+		srcCreds := a.getCredentials(mapping.ID, "source")
+		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath, srcCreds)
 		if err != nil {
 			return "", fmt.Errorf("failed to create source adapter for mapping %d: %v", mapping.ID, err)
 		}
 
-		dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath)
+		destCreds := a.getCredentials(mapping.ID, "dest")
+		dest, err := a.storageFactory.CreateAdapter(mapping.DestinationType, mapping.DestinationPath, destCreds)
 		if err != nil {
 			return "", fmt.Errorf("failed to create dest adapter for mapping %d: %v", mapping.ID, err)
 		}
@@ -605,8 +645,10 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			break
 		}
 
-		source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath)
-		dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath)
+		srcCreds := a.getCredentials(m.ID, "source")
+		destCreds := a.getCredentials(m.ID, "dest")
+		source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath, srcCreds)
+		dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath, destCreds)
 
 		err := a.syncEngine.Execute(syncCtx, source, dest, mappingItems, opts)
 		if err != nil {

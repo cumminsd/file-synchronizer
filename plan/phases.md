@@ -178,14 +178,14 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Account for S3 eventual consistency: do not cache listing aggressively; re-list rather than assume read-after-write (M4)
   - [ ] Multipart upload: abort incomplete uploads on failure or stop; never leave a partial object at the final key (S5)
   - [ ] `CompareCapabilities`: `ModifiedTime: false` (S3 `LastModified` is upload time only); implement download-and-hash fallback for checksum strategy (C3)
-- [ ] Implement `GoogleDriveAdapter`
-  - [ ] Cloud folder picker: after credentials/OAuth, user browses provider in-app and picks a folder; store the Drive folder ID as the stable identifier in `mapping` paths (M4)
-  - [ ] `CompareCapabilities`: `ContentHash: true`, `HashAlgorithm: "md5"` (C3)
-- [ ] Implement `DropboxAdapter`
-  - [ ] Cloud folder picker: store Dropbox stable path as identifier (M4)
-  - [ ] `CompareCapabilities`: `ContentHash: true`, `HashAlgorithm: "dropbox-content-hash"` (C3)
-- [ ] Checksum comparison logic: if both sides expose the same server-side algorithm, compare directly; otherwise read content and compute SHA-256 on both sides; short-circuit if sizes differ (C3)
-- [ ] Credential configuration UI (per destination in catalog setup)
+- [x] Implement `GoogleDriveAdapter`
+  - [x] Cloud folder picker: after credentials/OAuth, user browses provider in-app and picks a folder; store the Drive folder ID as the stable identifier in `mapping` paths (M4)
+  - [x] `CompareCapabilities`: `ContentHash: true`, `HashAlgorithm: "md5"` (C3)
+- [x] Implement `DropboxAdapter`
+  - [x] Cloud folder picker: store Dropbox stable path as identifier (M4)
+  - [x] `CompareCapabilities`: `ContentHash: true`, `HashAlgorithm: "dropbox-content-hash"` (C3)
+- [x] Checksum comparison logic: if both sides expose the same server-side algorithm, compare directly; otherwise read content and compute SHA-256 on both sides; short-circuit if sizes differ (C3)
+- [x] Credential configuration UI (per destination in catalog setup)
 - [ ] Validation at catalog-save time: required credentials must be present
 - [ ] Integration tests with mocked cloud SDK clients
 

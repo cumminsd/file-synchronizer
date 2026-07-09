@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"synchronizer/internal/adapter/sqlite"
 	"synchronizer/internal/adapter/storage"
+	"synchronizer/internal/adapter/secret"
 	"synchronizer/internal/engine"
 )
 
@@ -79,14 +80,14 @@ func main() {
 	// 3. Initialize Adapters
 	statePort := sqlite.NewStateAdapter(db)
 	logPort := sqlite.NewLogAdapter(db)
-	// secretStore := secret.NewKeyringStore() // TODO: Inject when needed
+	secretStore := secret.NewKeyringStore()
 
 	// 4. Initialize Core engines and CatalogManager...
 	syncEngine := engine.NewSyncEngine(statePort)
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	// Create an instance of the app structure (Wails backend bridge)
-	app := NewApp(statePort, logPort, syncEngine, storageFactory)
+	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore)
 
 	// Create application with options
 	err = wails.Run(&options.App{

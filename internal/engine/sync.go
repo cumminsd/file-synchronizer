@@ -95,16 +95,33 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 	}
 
-	isChanged := func(current port.Entry, state *port.FileState) bool {
+	isChanged := func(current port.Entry, state *port.FileState, cap port.CompareCapabilities) bool {
 		if state == nil {
 			return true
 		}
+		
 		if current.Size != state.SizeBytes {
 			return true
 		}
-		diff := current.LastModified.Sub(state.LastModified).Seconds()
-		if diff < -2.0 || diff > 2.0 {
+		
+		if mapping.ComparisonStrategy == "size_only" {
+			return false
+		}
+		
+		if mapping.ComparisonStrategy == "checksum" {
+			if current.Hash != "" && state.Checksum != nil && *state.Checksum != "" {
+				return current.Hash != *state.Checksum
+			}
+			// If we lack the hash, assume it changed to force a re-evaluation
 			return true
+		}
+		
+		// Default to size_and_date
+		if cap.ModifiedTime {
+			diff := current.LastModified.Sub(state.LastModified).Seconds()
+			if diff < -2.0 || diff > 2.0 {
+				return true
+			}
 		}
 		return false
 	}
@@ -136,14 +153,14 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 
 		srcChanged := false
 		if srcExists {
-			srcChanged = isChanged(srcEntry, srcState)
+			srcChanged = isChanged(srcEntry, srcState, source.Capabilities())
 		} else if srcState != nil {
 			srcChanged = true
 		}
 
 		dstChanged := false
 		if dstExists {
-			dstChanged = isChanged(dstEntry, dstState)
+			dstChanged = isChanged(dstEntry, dstState, dest.Capabilities())
 		} else if dstState != nil {
 			dstChanged = true
 		}

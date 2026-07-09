@@ -16,6 +16,7 @@
     source_path: '',
     destination_type: 'local',
     destination_path: '',
+    destination_credentials: {},
     comparison_strategy: 'size_and_date',
     filters: []
   };
@@ -31,6 +32,8 @@
         if (!formData.filters) {
           formData.filters = [];
         }
+        if (!formData.source_credentials) formData.source_credentials = {};
+        if (!formData.destination_credentials) formData.destination_credentials = {};
       } else {
         formData = {
           id: 0,
@@ -40,6 +43,8 @@
           source_path: '',
           destination_type: 'local',
           destination_path: '',
+          source_credentials: {},
+          destination_credentials: {},
           comparison_strategy: 'size_and_date',
           filters: []
         };
@@ -121,6 +126,8 @@
             <select id="src-type" class="select-input" bind:value={formData.source_type} style="width: 100%;">
               <option value="local">Local Disk</option>
               <option value="s3">S3 / S3-Compatible</option>
+              <option value="googledrive">Google Drive</option>
+              <option value="dropbox">Dropbox</option>
             </select>
           </div>
           <div class="form-group" style="flex: 2;">
@@ -139,6 +146,26 @@
                 </button>
               {/if}
             </div>
+            {#if formData.source_type === 's3'}
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <input type="text" class="text-input" bind:value={formData.source_credentials.region} placeholder="Region (e.g. us-east-1)" style="flex: 1;" />
+                <input type="text" class="text-input" bind:value={formData.source_credentials.endpoint} placeholder="Custom Endpoint URL (Optional)" style="flex: 2;" />
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <input type="text" class="text-input" bind:value={formData.source_credentials.access_key} placeholder="Access Key" style="flex: 1;" />
+                <input type="password" class="text-input" bind:value={formData.source_credentials.secret_key} placeholder="Secret Key (Leave blank to keep existing)" style="flex: 1;" />
+              </div>
+            {/if}
+            {#if formData.source_type === 'googledrive'}
+              <div style="margin-top: 8px;">
+                <textarea class="text-input" bind:value={formData.source_credentials.credentials_json} placeholder="Service Account JSON credentials (or OAuth token if supported)" style="width: 100%; height: 60px;"></textarea>
+              </div>
+            {/if}
+            {#if formData.source_type === 'dropbox'}
+              <div style="margin-top: 8px;">
+                <input type="password" class="text-input" bind:value={formData.source_credentials.access_token} placeholder="Dropbox Access Token" style="width: 100%;" />
+              </div>
+            {/if}
           </div>
         </div>
 
@@ -148,6 +175,8 @@
             <select id="dst-type" class="select-input" bind:value={formData.destination_type} style="width: 100%;">
               <option value="local">Local Disk</option>
               <option value="s3">S3 / S3-Compatible</option>
+              <option value="googledrive">Google Drive</option>
+              <option value="dropbox">Dropbox</option>
             </select>
           </div>
           <div class="form-group" style="flex: 2;">
@@ -166,6 +195,26 @@
                 </button>
               {/if}
             </div>
+            {#if formData.destination_type === 's3'}
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <input type="text" class="text-input" bind:value={formData.destination_credentials.region} placeholder="Region (e.g. us-east-1)" style="flex: 1;" />
+                <input type="text" class="text-input" bind:value={formData.destination_credentials.endpoint} placeholder="Custom Endpoint URL (Optional)" style="flex: 2;" />
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <input type="text" class="text-input" bind:value={formData.destination_credentials.access_key} placeholder="Access Key" style="flex: 1;" />
+                <input type="password" class="text-input" bind:value={formData.destination_credentials.secret_key} placeholder="Secret Key (Leave blank to keep existing)" style="flex: 1;" />
+              </div>
+            {/if}
+            {#if formData.destination_type === 'googledrive'}
+              <div style="margin-top: 8px;">
+                <textarea class="text-input" bind:value={formData.destination_credentials.credentials_json} placeholder="Service Account JSON credentials (or OAuth token if supported)" style="width: 100%; height: 60px;"></textarea>
+              </div>
+            {/if}
+            {#if formData.destination_type === 'dropbox'}
+              <div style="margin-top: 8px;">
+                <input type="password" class="text-input" bind:value={formData.destination_credentials.access_token} placeholder="Dropbox Access Token" style="width: 100%;" />
+              </div>
+            {/if}
           </div>
         </div>
 
@@ -176,6 +225,11 @@
             <option value="size_only">Size Only</option>
             <option value="checksum">Checksum (Slower)</option>
           </select>
+          {#if formData.comparison_strategy === 'size_and_date' && (formData.source_type === 's3' || formData.destination_type === 's3')}
+            <div style="margin-top: 8px; padding: 8px; background: rgba(255, 193, 7, 0.1); border: 1px solid #ffc107; border-radius: 4px; color: #ffb84d; font-size: 13px;">
+              <strong>Note:</strong> S3 does not preserve original modification times (it only records upload time). "Modification Time & Size" may be unreliable. Consider using "Size Only" or "Checksum".
+            </div>
+          {/if}
         </div>
         <div class="form-group" style="margin-top: 16px;">
           <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
