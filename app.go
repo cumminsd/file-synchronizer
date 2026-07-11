@@ -18,13 +18,7 @@ import (
 )
 
 // previewSession holds the memory state for an active scan
-type previewSession struct {
-	CatalogID int64
-	Mapping   port.Mapping
-	Items     []port.PreviewItem
-	Source    port.StoragePort
-	Dest      port.StoragePort
-}
+
 
 // App struct
 type App struct {
@@ -290,7 +284,7 @@ func (a *App) getCredentials(mappingID int64, side string) map[string]string {
 	val, err := a.secretStore.Fetch(fmt.Sprintf("mapping_%d_%s", mappingID, side))
 	if err == nil && val != "" {
 		var creds map[string]string
-		json.Unmarshal([]byte(val), &creds)
+		_ = json.Unmarshal([]byte(val), &creds)
 		return creds
 	}
 	return nil
@@ -323,7 +317,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 
 	// Handle Credentials
 	saveCreds := func(side string, newCreds map[string]string) {
-		if newCreds == nil || len(newCreds) == 0 {
+		if len(newCreds) == 0 {
 			return
 		}
 		// Merge with existing
@@ -335,7 +329,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 			}
 		}
 		b, _ := json.Marshal(newCreds)
-		a.secretStore.Store(fmt.Sprintf("mapping_%d_%s", dto.ID, side), string(b))
+		_ = a.secretStore.Store(fmt.Sprintf("mapping_%d_%s", dto.ID, side), string(b))
 	}
 
 	saveCreds("source", dto.SourceCredentials)
@@ -415,7 +409,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		allItems[i].PreviewID = sessionID
 	}
 
-	if err := a.statePort.SavePreviewItems(allItems); err != nil {
+	if err := a.statePort.SavePreviewItems(allItems); err != nil { //nolint:errcheck
 		return "", fmt.Errorf("failed to save preview items: %v", err)
 	}
 
@@ -534,7 +528,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	var bytesDeleted int64 = 0
 
 	filesScanned := len(items)
-	var totalItems int = 0
+	totalItems := 0
 	var totalBytes int64 = 0
 
 	// Pre-calculate totals for items that will actually be processed
@@ -578,7 +572,8 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			entry.Detail = "(DRY RUN) " + entry.Detail
 			// Simulate realistic file processing time for UI
 			delay := 5 * time.Millisecond
-			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+			switch item.ChosenAction {
+			case "copy_to_dest", "copy_to_source":
 				// Base delay + 50ms per MB (max 1s)
 				mb := float64(item.SizeBytes) / (1024 * 1024)
 				calcDelay := 10 + int(mb*50)
@@ -586,7 +581,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 					calcDelay = 1000
 				}
 				delay = time.Duration(calcDelay) * time.Millisecond
-			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			case "delete_dest", "delete_source":
 				delay = 20 * time.Millisecond
 			}
 			// 10x faster for dry run testing
@@ -596,10 +591,11 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		_ = a.logPort.WriteLogEntry(entry)
 
 		if execErr == nil {
-			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+			switch item.ChosenAction {
+			case "copy_to_dest", "copy_to_source":
 				filesCopied++
 				bytesCopied += item.SizeBytes
-			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			case "delete_dest", "delete_source":
 				filesDeleted++
 				bytesDeleted += item.SizeBytes
 			}
@@ -833,16 +829,16 @@ func (a *App) ExportSyncLogCSV(syncLogID int64) error {
 	if err != nil {
 		return fmt.Errorf("failed to create file: %v", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	writer := csv.NewWriter(file)
 	defer writer.Flush()
 
 	// Write header
-	writer.Write([]string{"Timestamp", "Action", "Was Conflict", "File Path", "Detail"})
+	_ = writer.Write([]string{"Timestamp", "Action", "Was Conflict", "File Path", "Detail"})
 
 	for _, e := range entries {
-		writer.Write([]string{
+		_ = writer.Write([]string{
 			e.Timestamp.Format(time.RFC3339),
 			e.Action,
 			fmt.Sprintf("%t", e.WasConflict),

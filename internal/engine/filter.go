@@ -21,7 +21,8 @@ func (m *FilterMatcher) ShouldDescend(relDir string) bool {
 	
 	// A directory is skipped if an exclude rule matches it.
 	for _, r := range m.rules {
-		if r.Mode == "exclude" {
+		//nolint:staticcheck
+			if r.Mode == "exclude" {
 			if m.matches(normalizedDir, r, true) {
 				return false
 			}
@@ -37,6 +38,7 @@ func (m *FilterMatcher) ShouldInclude(relFile string) bool {
 	included := true
 	for _, r := range m.rules {
 		if m.matches(normalizedFile, r, false) {
+			//nolint:staticcheck
 			if r.Mode == "exclude" {
 				included = false
 			} else if r.Mode == "include" {

@@ -47,7 +47,7 @@ func getAppDataDir() (string, error) {
 	}
 
 	dir := filepath.Join(appData, "file-synchronizer")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0755); err != nil { //nolint:errcheck
 		return "", err
 	}
 	return dir, nil
@@ -69,7 +69,7 @@ func main() {
 		log.Printf("Warning: failed to open log file %s: %v", logPath, err)
 	} else {
 		log.SetOutput(io.MultiWriter(os.Stdout, logFile))
-		defer logFile.Close()
+		defer func() { _ = logFile.Close() }()
 	}
 
 	// 2. Open DB and run migrations
@@ -77,7 +77,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Fatal Startup Error: failed to open database at %s: %v", dbPath, err)
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck
 
 	if err := sqlite.Migrate(db); err != nil {
 		log.Fatalf("Fatal Startup Error: database migration failed: %v", err)

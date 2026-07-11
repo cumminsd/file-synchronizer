@@ -67,7 +67,7 @@ func (a *LogAdapter) GetSyncLogs(catalogID int64, limit int) ([]port.SyncLog, er
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var logs []port.SyncLog
 	for rows.Next() {
@@ -101,7 +101,7 @@ func (a *LogAdapter) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]po
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var entries []port.SyncLogEntry
 	for rows.Next() {

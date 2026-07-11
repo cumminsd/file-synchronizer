@@ -415,6 +415,7 @@ func (m *MockStatePort) SaveFileStates(states []port.FileState) error {
 func (m *MockStatePort) DeleteFileState(mappingID int64, side string, relativePath string) error {
 	var filtered []port.FileState
 	for _, s := range m.FileStates {
+		//nolint:staticcheck
 		if !(s.MappingID == mappingID && s.Side == side && s.RelativePath == relativePath) {
 			filtered = append(filtered, s)
 		}

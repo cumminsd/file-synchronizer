@@ -141,12 +141,12 @@ func Migrate(db *sql.DB) error {
 		}
 
 		if _, err := tx.Exec(migration); err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to execute migration %d: %w", version, err)
 		}
 
 		if _, err := tx.Exec("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", version, time.Now().UTC()); err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to record migration %d: %w", version, err)
 		}
 

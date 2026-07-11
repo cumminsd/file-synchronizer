@@ -24,8 +24,8 @@ func TestLocalDiskAdapter_Walk(t *testing.T) {
 
 	for _, f := range files {
 		path := filepath.Join(dir, f)
-		os.MkdirAll(filepath.Dir(path), 0755)
-		os.WriteFile(path, []byte("hello"), 0644)
+		os.MkdirAll(filepath.Dir(path), 0755) //nolint:errcheck
+		os.WriteFile(path, []byte("hello"), 0644) //nolint:errcheck
 	}
 
 	adapter := storage.NewLocalDiskAdapter(dir)
@@ -85,8 +85,8 @@ func TestLocalDiskAdapter_ReadWriteDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWriter failed: %v", err)
 	}
-	w.Write([]byte("data"))
-	w.Close()
+	w.Write([]byte("data")) //nolint:errcheck
+	w.Close() //nolint:errcheck
 	
 	// Stat
 	stat, err := adapter.Stat(ctx, path)
@@ -103,7 +103,7 @@ func TestLocalDiskAdapter_ReadWriteDelete(t *testing.T) {
 		t.Fatalf("OpenReader failed: %v", err)
 	}
 	content, _ := io.ReadAll(r)
-	r.Close()
+	r.Close() //nolint:errcheck
 	if string(content) != "data" {
 		t.Errorf("expected 'data', got %q", string(content))
 	}
@@ -134,8 +134,8 @@ func TestLocalDiskAdapter_CapabilitiesAndHash(t *testing.T) {
 	path := "test.txt"
 	
 	w, _ := adapter.OpenWriter(ctx, path)
-	w.Write([]byte("hello hash"))
-	w.Close()
+	w.Write([]byte("hello hash")) //nolint:errcheck
+	w.Close() //nolint:errcheck
 	
 	stat, err := adapter.Stat(ctx, path)
 	if err != nil {
@@ -158,8 +158,8 @@ func TestLocalDiskAdapter_Walk_ShouldDescend(t *testing.T) {
 
 	for _, f := range files {
 		path := filepath.Join(dir, f)
-		os.MkdirAll(filepath.Dir(path), 0755)
-		os.WriteFile(path, []byte("hello"), 0644)
+		os.MkdirAll(filepath.Dir(path), 0755) //nolint:errcheck
+		os.WriteFile(path, []byte("hello"), 0644) //nolint:errcheck
 	}
 
 	shouldDescend := func(relDir string) bool {

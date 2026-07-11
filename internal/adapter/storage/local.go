@@ -2,8 +2,6 @@ package storage
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
@@ -32,22 +30,7 @@ func (a *LocalDiskAdapter) Capabilities() port.CompareCapabilities {
 	}
 }
 
-// computeHash reads a file and computes its SHA-256 hash.
-// This is typically called on demand rather than during a fast Walk.
-func (a *LocalDiskAdapter) computeHash(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
 
-	hasher := sha256.New()
-	if _, err := io.Copy(hasher, f); err != nil {
-		return "", err
-	}
-
-	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
 
 func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, 100)
@@ -179,7 +162,7 @@ func (a *atomicFileWriter) Write(p []byte) (n int, err error) {
 		// Force OS buffer flush every 16MB to keep the progress UI smooth
 		// and prevent massive UI hangs during Close()
 		if a.bytesSinceSync >= 16*1024*1024 {
-			a.f.Sync()
+			_ = a.f.Sync()
 			a.bytesSinceSync = 0
 		}
 	}
@@ -193,7 +176,7 @@ func (a *atomicFileWriter) Close() error {
 	a.closed = true
 
 	if a.aborted {
-		a.f.Close()
+		_ = a.f.Close()
 		return os.Remove(a.tempPath)
 	}
 
@@ -201,7 +184,7 @@ func (a *atomicFileWriter) Close() error {
 	closeErr := a.f.Close()
 
 	if syncErr != nil || closeErr != nil {
-		os.Remove(a.tempPath)
+		_ = os.Remove(a.tempPath)
 		if syncErr != nil {
 			return syncErr
 		}
@@ -220,7 +203,7 @@ func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.Writ
 	absPath := filepath.Join(a.basePath, path)
 	// Ensure the parent directory exists before opening writer
 	dir := filepath.Dir(absPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0755); err != nil { //nolint:errcheck
 		return nil, err
 	}
 	

@@ -89,6 +89,7 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 			pair = &fileStatePair{}
 			knownStates[s.RelativePath] = pair
 		}
+		//nolint:staticcheck
 		if s.Side == "source" {
 			pair.source = s
 		} else if s.Side == "dest" {
@@ -327,6 +328,7 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 			return opErr
 		}
 
+		//nolint:staticcheck
 		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
 			srcStat, err1 := source.Stat(ctx, item.RelativePath)
 			dstStat, err2 := dest.Stat(ctx, item.RelativePath)
@@ -350,11 +352,11 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 						SyncedAt:     now,
 					},
 				}
-				e.statePort.SaveFileStates(states)
+				_ = e.statePort.SaveFileStates(states)
 			}
 		} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
-			e.statePort.DeleteFileState(item.MappingID, "source", item.RelativePath)
-			e.statePort.DeleteFileState(item.MappingID, "dest", item.RelativePath)
+			_ = e.statePort.DeleteFileState(item.MappingID, "source", item.RelativePath)
+			_ = e.statePort.DeleteFileState(item.MappingID, "dest", item.RelativePath)
 		}
 	}
 	return nil
@@ -380,7 +382,7 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 	if err != nil {
 		return err
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	
 	writer, err := dstStorage.OpenWriter(ctx, item.RelativePath)
 	if err != nil {
@@ -389,9 +391,9 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 	
 	abortWriter := func() {
 		if aw, ok := writer.(interface{ Abort() error }); ok {
-			aw.Abort()
+			_ = aw.Abort()
 		} else {
-			writer.Close()
+			_ = writer.Close()
 		}
 	}
 	

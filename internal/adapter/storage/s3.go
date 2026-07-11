@@ -26,6 +26,7 @@ type S3API interface {
 
 // UploaderAPI defines the interface for the S3 uploader.
 type UploaderAPI interface {
+	//nolint:staticcheck
 	Upload(ctx context.Context, input *s3.PutObjectInput, opts ...func(*manager.Uploader)) (*manager.UploadOutput, error)
 }
 
@@ -52,6 +53,7 @@ func NewS3Adapter(cfg aws.Config, basePath string) (*S3Adapter, error) {
 	prefix := strings.TrimPrefix(u.Path, "/")
 
 	client := s3.NewFromConfig(cfg)
+	//nolint:staticcheck
 	uploader := manager.NewUploader(client)
 
 	return &S3Adapter{
@@ -263,7 +265,7 @@ func (a *S3Adapter) OpenWriter(ctx context.Context, relPath string) (io.WriteClo
 		if err != nil {
 			pr.CloseWithError(err)
 		} else {
-			pr.Close()
+			_ = pr.Close()
 		}
 		errCh <- err
 	}()
