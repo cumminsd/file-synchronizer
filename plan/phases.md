@@ -78,7 +78,7 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Implement `SyncEngine` (preview generation and execution for local mappings)
   - [x] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
 	- [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
-	- [ ] During file copies, wrap IO streams with `io.TeeReader` (or similar `ProgressReader`) to emit chunk-level progress updates for smooth UI rendering during large files
+	- [x] During file copies, wrap IO streams with `io.TeeReader` (or similar `ProgressReader`) to emit chunk-level progress updates for smooth UI rendering during large files
 	- [x] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
 	- [x] Per-file error handling: wrap each file op; on failure record an `error` log entry with context, increment `files_errored`, and proceed to the next file — never silently skip (C2)
 	- [x] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)

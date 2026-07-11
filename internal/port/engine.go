@@ -8,6 +8,7 @@ type SyncUseCase interface {
 }
 
 type ExecuteOptions struct {
-	DryRun     bool
-	OnProgress func(item PreviewItem, err error)
+	DryRun          bool
+	OnProgress      func(item PreviewItem, err error)
+	OnChunkProgress func(item PreviewItem, bytesCopied int64)
 }

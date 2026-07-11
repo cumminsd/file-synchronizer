@@ -304,11 +304,11 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		var opErr error
 		switch item.ChosenAction {
 		case "copy_to_dest":
-			opErr = e.copyWithRetry(ctx, source, dest, item.RelativePath, retryCount)
+			opErr = e.copyWithRetry(ctx, source, dest, item, retryCount, opts)
 		case "delete_dest":
 			opErr = dest.DeleteFile(ctx, item.RelativePath)
 		case "copy_to_source":
-			opErr = e.copyWithRetry(ctx, dest, source, item.RelativePath, retryCount)
+			opErr = e.copyWithRetry(ctx, dest, source, item, retryCount, opts)
 		case "delete_source":
 			opErr = source.DeleteFile(ctx, item.RelativePath)
 		case "skip", "conflict":
@@ -356,14 +356,29 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 	return nil
 }
 
-func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, path string) error {
-	reader, err := srcStorage.OpenReader(ctx, path)
+type progressWriter struct {
+	item        port.PreviewItem
+	bytesCopied int64
+	onProgress  func(item port.PreviewItem, bytesCopied int64)
+}
+
+func (pw *progressWriter) Write(p []byte) (n int, err error) {
+	n = len(p)
+	pw.bytesCopied += int64(n)
+	if pw.onProgress != nil {
+		pw.onProgress(pw.item, pw.bytesCopied)
+	}
+	return n, nil
+}
+
+func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, opts port.ExecuteOptions) error {
+	reader, err := srcStorage.OpenReader(ctx, item.RelativePath)
 	if err != nil {
 		return err
 	}
 	defer reader.Close()
 	
-	writer, err := dstStorage.OpenWriter(ctx, path)
+	writer, err := dstStorage.OpenWriter(ctx, item.RelativePath)
 	if err != nil {
 		return err
 	}
@@ -376,6 +391,12 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		}
 	}
 	
+	pw := &progressWriter{
+		item:       item,
+		onProgress: opts.OnChunkProgress,
+	}
+	progressReader := io.TeeReader(reader, pw)
+
 	// Context-aware copy loop
 	buf := make([]byte, 32*1024)
 	for {
@@ -386,7 +407,7 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		default:
 		}
 		
-		n, err := reader.Read(buf)
+		n, err := progressReader.Read(buf)
 		if n > 0 {
 			_, wErr := writer.Write(buf[:n])
 			if wErr != nil {
@@ -404,10 +425,10 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 	}
 }
 
-func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, path string, retries int) error {
+func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, retries int, opts port.ExecuteOptions) error {
 	var err error
 	for attempt := 0; attempt <= retries; attempt++ {
-		err = e.copyFile(ctx, srcStorage, dstStorage, path)
+		err = e.copyFile(ctx, srcStorage, dstStorage, item, opts)
 		if err == nil {
 			return nil
 		}
