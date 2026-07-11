@@ -301,6 +301,10 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 			continue
 		}
 		
+		if opts.OnItemStart != nil {
+			opts.OnItemStart(item)
+		}
+
 		var opErr error
 		switch item.ChosenAction {
 		case "copy_to_dest":

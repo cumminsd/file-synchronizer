@@ -630,8 +630,23 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		}
 	}
 
+	itemStartCallback := func(item port.PreviewItem) {
+		if !a.isTest {
+			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+				"processed_items": processedItems,
+				"total_items":     totalItems,
+				"processed_bytes": processedBytes,
+				"total_bytes":     totalBytes,
+				"current_file":    item.RelativePath,
+				"action":          item.ChosenAction,
+				"error":           "",
+			})
+		}
+	}
+
 	opts := port.ExecuteOptions{
 		DryRun:          dryRun,
+		OnItemStart:     itemStartCallback,
 		OnProgress:      progressCallback,
 		OnChunkProgress: chunkProgressCallback,
 	}
