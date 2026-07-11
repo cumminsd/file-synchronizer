@@ -637,6 +637,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 				"processed_bytes": processedBytes + bytesCopied,
 				"total_bytes":     totalBytes,
 				"current_file":    item.RelativePath,
+				"current_file_size": item.SizeBytes,
 				"action":          item.ChosenAction,
 				"error":           "",
 			})
@@ -651,6 +652,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 				"processed_bytes": processedBytes,
 				"total_bytes":     totalBytes,
 				"current_file":    item.RelativePath,
+				"current_file_size": item.SizeBytes,
 				"action":          item.ChosenAction,
 				"error":           "",
 			})

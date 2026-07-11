@@ -11,6 +11,7 @@
     processed_bytes: 0,
     total_bytes: 0,
     current_file: '',
+    current_file_size: 0,
     action: '',
     error: ''
   };
@@ -91,7 +92,7 @@
         <!-- Current File Display -->
         <div style="font-size: 13px; color: var(--text-secondary); background: var(--bg-tertiary); padding: 12px; border-radius: 6px; font-family: monospace;">
           {#if data.current_file}
-            <div style="color: var(--text-muted); margin-bottom: 4px;">{data.action}:</div>
+            <div style="color: var(--text-muted); margin-bottom: 4px;">{data.action} ({formatBytes(data.current_file_size)}):</div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title={data.current_file}>{data.current_file}</div>
           {:else}
             <div style="color: var(--text-muted);">Preparing...</div>
