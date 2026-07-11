@@ -15,6 +15,7 @@
     error: ''
   };
   export let isDryRun = false;
+  export let isCanceling = false;
 
   function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
@@ -65,9 +66,9 @@
           </div>
         {/if}
         <div style="margin-top: 24px; display: flex; justify-content: flex-end;">
-          <button class="btn btn-secondary" on:click={() => dispatch('cancel')} style="display: flex; align-items: center; gap: 6px;">
+          <button class="btn btn-secondary" on:click={() => dispatch('cancel')} disabled={isCanceling} style="display: flex; align-items: center; gap: 6px;">
             <XCircle size={16} />
-            Cancel Sync
+            {isCanceling ? "Canceling..." : "Cancel Sync"}
           </button>
         </div>
       </div>

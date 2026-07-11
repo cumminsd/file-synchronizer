@@ -622,10 +622,14 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 
 	chunkProgressCallback := func(item port.PreviewItem, bytesCopied int64) {
 		if !a.isTest {
-			runtime.EventsEmit(a.ctx, "sync_chunk_progress", map[string]interface{}{
-				"current_file": item.RelativePath,
-				"bytes_copied": bytesCopied,
-				"total_size":   item.SizeBytes,
+			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+				"processed_items": processedItems,
+				"total_items":     totalItems,
+				"processed_bytes": processedBytes + bytesCopied,
+				"total_bytes":     totalBytes,
+				"current_file":    item.RelativePath,
+				"action":          item.ChosenAction,
+				"error":           "",
 			})
 		}
 	}

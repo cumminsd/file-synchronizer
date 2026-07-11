@@ -23,6 +23,7 @@
   
   let isScanning = false;
   let isSyncing = false;
+  let isCanceling = false;
   let syncComplete = false;
   let syncProgress = null;
   let syncSummary = null;
@@ -302,6 +303,8 @@
   }
 
   async function handleCancelSync() {
+    if (isCanceling) return;
+    isCanceling = true;
     try {
       await CancelSync();
     } catch(e) {
@@ -364,9 +367,12 @@
       currentSessionId = null;
     } catch (e) {
       console.error(e);
-      promptAlert("Error", "Failed to run sync: " + e);
+      if (!isCanceling) {
+        promptAlert("Error", "Failed to run sync: " + e);
+      }
     } finally {
       isSyncing = false;
+      isCanceling = false;
     }
   }
 
@@ -510,6 +516,7 @@
   show={isSyncing}
   data={syncProgress || {}}
   isDryRun={isDryRun}
+  isCanceling={isCanceling}
   on:cancel={handleCancelSync}
 />
 
