@@ -33,10 +33,9 @@ jobs:
         cd web && npm ci
 
     - name: Run golangci-lint
-      uses: golangci/golangci-lint-action@v4
-      with:
-        version: latest
-        args: --timeout=5m
+      run: |
+        go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+        $(go env GOPATH)/bin/golangci-lint run --timeout=5m
 
     - name: Backend Tests
       run: go test -race -coverprofile=coverage.out ./...
