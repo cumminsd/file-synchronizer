@@ -620,10 +620,19 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		}
 	}
 
+	var lastEmit time.Time
+
 	chunkProgressCallback := func(item port.PreviewItem, bytesCopied int64) {
 		if !a.isTest {
+			now := time.Now()
+			// Throttle events to max 20 times per second to prevent Wails IPC flooding
+			if now.Sub(lastEmit) < 50*time.Millisecond && bytesCopied < item.SizeBytes {
+				return
+			}
+			lastEmit = now
+
 			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems,
+				"processed_items": processedItems + 1,
 				"total_items":     totalItems,
 				"processed_bytes": processedBytes + bytesCopied,
 				"total_bytes":     totalBytes,
@@ -637,7 +646,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	itemStartCallback := func(item port.PreviewItem) {
 		if !a.isTest {
 			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems,
+				"processed_items": processedItems + 1,
 				"total_items":     totalItems,
 				"processed_bytes": processedBytes,
 				"total_bytes":     totalBytes,
