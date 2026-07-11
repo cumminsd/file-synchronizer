@@ -27,10 +27,10 @@ jobs:
         cache: 'npm'
         cache-dependency-path: web/package-lock.json
 
-    - name: Install dependencies
+    - name: Install dependencies and build frontend
       run: |
         go mod download
-        cd web && npm ci
+        cd web && npm ci && npm run build
 
     - name: Run golangci-lint
       run: |
