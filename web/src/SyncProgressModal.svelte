@@ -17,6 +17,37 @@
   export let isDryRun = false;
   export let isCanceling = false;
 
+  let startTime = null;
+  let etaSeconds = null;
+
+  $: if (show && !startTime) {
+    startTime = Date.now();
+  } else if (!show) {
+    startTime = null;
+    etaSeconds = null;
+  }
+
+  $: if (show && startTime && data.total_bytes > 0 && !isDryRun) {
+    const elapsedMs = Date.now() - startTime;
+    if (elapsedMs > 1000 && data.processed_bytes > 0) {
+      const bytesPerSecond = data.processed_bytes / (elapsedMs / 1000);
+      const remainingBytes = Math.max(0, data.total_bytes - data.processed_bytes);
+      if (bytesPerSecond > 0) {
+        etaSeconds = Math.round(remainingBytes / bytesPerSecond);
+      }
+    }
+  }
+
+  function formatTime(seconds) {
+    if (seconds === null) return 'Calculating...';
+    if (seconds < 60) return `${seconds}s remaining`;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    if (m < 60) return `${m}m ${s}s remaining`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m remaining`;
+  }
+
   function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -39,9 +70,17 @@
       </div>
 
       <div class="modal-body" style="padding-top: 24px; padding-bottom: 32px;">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: var(--text-primary);">
-          <span>{data.processed_items} / {data.total_items} Files ({formatBytes(data.processed_bytes)} / {formatBytes(data.total_bytes)})</span>
-          <span>{percentage}%</span>
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: var(--text-primary);">
+          <div>
+            <div>{data.processed_items} / {data.total_items} Files</div>
+            <div style="font-size: 12px; color: var(--text-muted); font-weight: 400; margin-top: 4px;">{formatBytes(data.processed_bytes)} / {formatBytes(data.total_bytes)}</div>
+          </div>
+          <div style="text-align: right;">
+            <div>{percentage}%</div>
+            {#if !isDryRun && percentage < 100}
+              <div style="font-size: 12px; color: var(--text-muted); font-weight: 400; margin-top: 4px;">{formatTime(etaSeconds)}</div>
+            {/if}
+          </div>
         </div>
         
         <!-- Progress Bar -->
