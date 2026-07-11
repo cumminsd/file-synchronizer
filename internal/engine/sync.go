@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"sort"
+	"strconv"
 	"time"
 
 	"synchronizer/internal/port"
@@ -276,6 +277,14 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		return false
 	})
 
+	retryCount := 3 // Default
+	retrySetting, err := e.statePort.GetSetting("app.transferRetries")
+	if err == nil && retrySetting != "" {
+		if c, err := strconv.Atoi(retrySetting); err == nil && c >= 0 {
+			retryCount = c
+		}
+	}
+
 	for _, item := range items {
 		// Check context cancellation
 		select {
@@ -295,11 +304,11 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		var opErr error
 		switch item.ChosenAction {
 		case "copy_to_dest":
-			opErr = e.copyFile(ctx, source, dest, item.RelativePath)
+			opErr = e.copyWithRetry(ctx, source, dest, item.RelativePath, retryCount)
 		case "delete_dest":
 			opErr = dest.DeleteFile(ctx, item.RelativePath)
 		case "copy_to_source":
-			opErr = e.copyFile(ctx, dest, source, item.RelativePath)
+			opErr = e.copyWithRetry(ctx, dest, source, item.RelativePath, retryCount)
 		case "delete_source":
 			opErr = source.DeleteFile(ctx, item.RelativePath)
 		case "skip", "conflict":
@@ -385,4 +394,28 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 			return err
 		}
 	}
+}
+
+func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, path string, retries int) error {
+	var err error
+	for attempt := 0; attempt <= retries; attempt++ {
+		err = e.copyFile(ctx, srcStorage, dstStorage, path)
+		if err == nil {
+			return nil
+		}
+		
+		// If context is canceled, do not retry
+		if ctx.Err() != nil {
+			return err
+		}
+		
+		if attempt < retries {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(1 * time.Second):
+			}
+		}
+	}
+	return err
 }

@@ -63,8 +63,10 @@ export namespace main {
 	    name: string;
 	    source_type: string;
 	    source_path: string;
+	    source_credentials?: Record<string, string>;
 	    destination_type: string;
 	    destination_path: string;
+	    destination_credentials?: Record<string, string>;
 	    comparison_strategy: string;
 	    filters: FilterRuleDTO[];
 	
@@ -79,8 +81,10 @@ export namespace main {
 	        this.name = source["name"];
 	        this.source_type = source["source_type"];
 	        this.source_path = source["source_path"];
+	        this.source_credentials = source["source_credentials"];
 	        this.destination_type = source["destination_type"];
 	        this.destination_path = source["destination_path"];
+	        this.destination_credentials = source["destination_credentials"];
 	        this.comparison_strategy = source["comparison_strategy"];
 	        this.filters = this.convertValues(source["filters"], FilterRuleDTO);
 	    }
