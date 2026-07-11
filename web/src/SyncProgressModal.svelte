@@ -12,6 +12,7 @@
     total_bytes: 0,
     current_file: '',
     current_file_size: 0,
+    current_file_processed_bytes: 0,
     action: '',
     error: ''
   };
@@ -67,6 +68,7 @@
   }
 
   $: percentage = data.total_bytes > 0 ? Math.round((data.processed_bytes / data.total_bytes) * 100) : (data.total_items > 0 ? Math.round((data.processed_items / data.total_items) * 100) : 0);
+  $: filePercentage = data.current_file_size > 0 ? Math.round((data.current_file_processed_bytes / data.current_file_size) * 100) : 0;
 </script>
 
 {#if show}
@@ -101,8 +103,14 @@
         <!-- Current File Display -->
         <div style="font-size: 13px; color: var(--text-secondary); background: var(--bg-tertiary); padding: 12px; border-radius: 6px; font-family: monospace;">
           {#if data.current_file}
-            <div style="color: var(--text-muted); margin-bottom: 4px;">{formatAction(data.action)} ({formatBytes(data.current_file_size)}):</div>
-            <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title={data.current_file}>{data.current_file}</div>
+            <div style="color: var(--text-muted); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: flex-end;">
+              <span>{formatAction(data.action)}:</span>
+              <span style="font-size: 11px;">{formatBytes(data.current_file_processed_bytes)} / {formatBytes(data.current_file_size)} ({filePercentage}%)</span>
+            </div>
+            <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px;" title={data.current_file}>{data.current_file}</div>
+            <div style="width: 100%; height: 4px; background: rgba(0, 0, 0, 0.2); border-radius: 2px; overflow: hidden;">
+              <div style="height: 100%; width: {filePercentage}%; background: var(--text-muted); transition: width 0.1s ease-out;"></div>
+            </div>
           {:else}
             <div style="color: var(--text-muted);">Preparing...</div>
           {/if}
