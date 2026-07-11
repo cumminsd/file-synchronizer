@@ -161,15 +161,29 @@ func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.Read
 }
 
 type atomicFileWriter struct {
-	f        *os.File
-	tempPath string
-	destPath string
-	closed   bool
-	aborted  bool
+	f              *os.File
+	tempPath       string
+	destPath       string
+	closed         bool
+	aborted        bool
+	bytesSinceSync int64
 }
 
 func (a *atomicFileWriter) Write(p []byte) (n int, err error) {
-	return a.f.Write(p)
+	if a.aborted {
+		return 0, os.ErrClosed
+	}
+	n, err = a.f.Write(p)
+	if err == nil {
+		a.bytesSinceSync += int64(n)
+		// Force OS buffer flush every 16MB to keep the progress UI smooth
+		// and prevent massive UI hangs during Close()
+		if a.bytesSinceSync >= 16*1024*1024 {
+			a.f.Sync()
+			a.bytesSinceSync = 0
+		}
+	}
+	return n, err
 }
 
 func (a *atomicFileWriter) Close() error {
