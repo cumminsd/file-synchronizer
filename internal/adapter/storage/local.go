@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"golang.org/x/text/unicode/norm"
+
 	"synchronizer/internal/port"
 )
 
@@ -69,6 +71,11 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir s
 				return nil
 			}
 
+			// Skip symlinks
+			if d.Type()&fs.ModeSymlink != 0 {
+				return nil
+			}
+
 			// Check context cancellation
 			select {
 			case <-ctx.Done():
@@ -87,6 +94,8 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir s
 			
 			// Normalize to forward slashes for internal consistency
 			relPath = filepath.ToSlash(relPath)
+			// Normalize to NFC
+			relPath = norm.NFC.String(relPath)
 
 			if d.IsDir() {
 				if shouldDescend != nil && !shouldDescend(relPath) {
@@ -150,6 +159,48 @@ func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.Read
 	return os.Open(absPath)
 }
 
+type atomicFileWriter struct {
+	f        *os.File
+	tempPath string
+	destPath string
+	closed   bool
+	aborted  bool
+}
+
+func (a *atomicFileWriter) Write(p []byte) (n int, err error) {
+	return a.f.Write(p)
+}
+
+func (a *atomicFileWriter) Close() error {
+	if a.closed {
+		return nil
+	}
+	a.closed = true
+
+	if a.aborted {
+		a.f.Close()
+		return os.Remove(a.tempPath)
+	}
+
+	syncErr := a.f.Sync()
+	closeErr := a.f.Close()
+
+	if syncErr != nil || closeErr != nil {
+		os.Remove(a.tempPath)
+		if syncErr != nil {
+			return syncErr
+		}
+		return closeErr
+	}
+
+	return os.Rename(a.tempPath, a.destPath)
+}
+
+func (a *atomicFileWriter) Abort() error {
+	a.aborted = true
+	return a.Close()
+}
+
 func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
 	absPath := filepath.Join(a.basePath, path)
 	// Ensure the parent directory exists before opening writer
@@ -158,7 +209,17 @@ func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.Writ
 		return nil, err
 	}
 	
-	return os.OpenFile(absPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	tempPath := absPath + ".fs-tmp"
+	f, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		return nil, err
+	}
+	
+	return &atomicFileWriter{
+		f:        f,
+		tempPath: tempPath,
+		destPath: absPath,
+	}, nil
 }
 
 func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {

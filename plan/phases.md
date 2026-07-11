@@ -29,29 +29,29 @@ These are not phases — they run throughout and are listed here so they are not
 
 **Goal:** Project skeleton, tooling, and core data layer are in place.
 
-- [ ] Initialize Go + Wails project (set `"main": "./cmd/synchronizer"` in `wails.json`)
-- [ ] Define `StoragePort`, `StatePort`, and `LogPort` interfaces
-- [ ] Define `SecretStore` port; implement OS-keychain adapter (macOS Keychain, Windows Credential Manager, Linux Secret Service) injected at composition root (C4)
-- [ ] Implement SQLite adapter for state and logs
-- [ ] Enable SQLite WAL mode on database open (S8)
-- [ ] Create `schema_migrations` table; implement forward-only, numbered migration runner that runs at startup before the app serves any request — migration failure is fatal (M1)
-- [ ] Resolve and inject `app.db` path from per-OS application-data directory at the composition root; tests pass a temp path (M1)
-- [~] Create SQLite schema migrations (catalog, mapping, filter_rule, file_state, sync_log, sync_log_entry)
+- [x] Initialize Go + Wails project (set `"main": "./cmd/synchronizer"` in `wails.json`)
+- [x] Define `StoragePort`, `StatePort`, and `LogPort` interfaces
+- [x] Define `SecretStore` port; implement OS-keychain adapter (macOS Keychain, Windows Credential Manager, Linux Secret Service) injected at composition root (C4)
+- [x] Implement SQLite adapter for state and logs
+- [x] Enable SQLite WAL mode on database open (S8)
+- [x] Create `schema_migrations` table; implement forward-only, numbered migration runner that runs at startup before the app serves any request — migration failure is fatal (M1)
+- [x] Resolve and inject `app.db` path from per-OS application-data directory at the composition root; tests pass a temp path (M1)
+- [x] Create SQLite schema migrations (catalog, mapping, filter_rule, file_state, sync_log, sync_log_entry)
   - [x] Mapping table includes `name` column (added via SQL migration)
-  - [ ] `file_state` includes `mapping_id` FK; uniqueness key is `(mapping_id, side, relative_path)` (C1)
-  - [ ] `sync_log_entry` includes `mapping_id` FK (C1)
-  - [ ] `sync_log.files_errored INTEGER NOT NULL DEFAULT 0`; `sync_log.status` enum: `completed` | `completed_with_errors` | `stopped` | `errored` (C2)
-  - [ ] `sync_log_entry.action` includes `error` value; `detail` column carries error message + context (C2)
+  - [x] `file_state` includes `mapping_id` FK; uniqueness key is `(mapping_id, side, relative_path)` (C1)
+  - [x] `sync_log_entry` includes `mapping_id` FK (C1)
+  - [x] `sync_log.files_errored INTEGER NOT NULL DEFAULT 0`; `sync_log.status` enum: `completed` | `completed_with_errors` | `stopped` | `errored` (C2)
+  - [x] `sync_log_entry.action` includes `error` value; `detail` column carries error message + context (C2)
   - [x] Single `filter_rule` table for both mapping filters and catalog-level filters (R3): `mapping_id` FK **nullable**, `catalog_id` FK **nullable**, `mode` (`include`|`exclude`), `pattern`, `kind` (`dir_anywhere`|`glob`|`anchored_path`), `description`, `enabled`, `sort_order`
   - [ ] Seed default catalog-level excludes on first launch as `filter_rule` rows with `catalog_id` set (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) (R3)
-  - [ ] `catalog.case_sensitivity` column: `sensitive` | `insensitive`, default `sensitive` (S6)
-  - [ ] `mapping.comparison_strategy` column: `size_and_date` | `checksum` (R2, R4)
-  - [ ] `preview_item` staging table keyed by `preview_id` (S1)
-- [ ] Implement `CatalogManager` (CRUD for catalogs, mappings, and filter rules)
-- [ ] Implement operational logger (rotating file in app-data dir, default level `info`) separate from `LogPort` — the two concerns must not be conflated (M2)
-- [ ] Acquire single-instance lock at startup (lockfile or OS primitive); second launch focuses the existing window and exits (M5)
-- [ ] Unit tests for catalog manager with in-memory SQLite
-- [ ] Set up GitHub Actions **continuous workflow**: `golangci-lint` + `go vet` + `go test -race`; coverage report gating core packages (~80%), reporting elsewhere (R11, R12 — see `ci-cd.md`, `testing.md`)
+  - [x] `catalog.case_sensitivity` column: `sensitive` | `insensitive`, default `sensitive` (S6)
+  - [x] `mapping.comparison_strategy` column: `size_and_date` | `checksum` (R2, R4)
+  - [x] `preview_item` staging table keyed by `preview_id` (S1)
+- [x] Implement `CatalogManager` (CRUD for catalogs, mappings, and filter rules)
+- [x] Implement operational logger (rotating file in app-data dir, default level `info`) separate from `LogPort` — the two concerns must not be conflated (M2)
+- [x] Acquire single-instance lock at startup (lockfile or OS primitive); second launch focuses the existing window and exits (M5)
+- [x] Unit tests for catalog manager with in-memory SQLite
+- [x] Set up GitHub Actions **continuous workflow**: `golangci-lint` + `go vet` + `go test -race`; coverage report gating core packages (~80%), reporting elsewhere (R11, R12 — see `ci-cd.md`, `testing.md`)
 
 ---
 
@@ -62,12 +62,12 @@ These are not phases — they run throughout and are listed here so they are not
 - [x] Adopt `bmatcuk/doublestar` as the glob library for `**` support; pin version in `go.mod` (S6)
 - [x] Implement `LocalAdapter` (list, copy, delete files)
   - [x] `StoragePort.Walk` accepts a `ShouldDescend(relDir string) bool` predicate for directory pruning; local adapter issues `filepath.SkipDir` when predicate returns false (S6)
-  - [ ] Atomic write: write to `name.ext.fs-tmp`, fsync, then rename over the target path — never leave a partial file at the final path (S5)
-  - [ ] Normalize all `relative_path` values to NFC before use in matching and state keys (S7)
-  - [ ] Skip symlinks: log as skipped, do not follow (S7)
-- [ ] Implement `CompareEngine` (two strategies: `size_and_date` — differs if size OR mtime differ; `checksum`) (R4)
-  - [ ] Mtime comparisons use UTC with a 2-second tolerance window to cover FAT granularity; times within tolerance are treated as equal (S3)
-  - [ ] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the mapping's strategy is `checksum` (or a server hash is freely available) (S4)
+  - [x] Atomic write: write to `name.ext.fs-tmp`, fsync, then rename over the target path — never leave a partial file at the final path (S5)
+  - [x] Normalize all `relative_path` values to NFC before use in matching and state keys (S7)
+  - [x] Skip symlinks: log as skipped, do not follow (S7)
+- [x] Implement `CompareEngine` (two strategies: `size_and_date` — differs if size OR mtime differ; `checksum`) (R4)
+  - [x] Mtime comparisons use UTC with a 2-second tolerance window to cover FAT granularity; times within tolerance are treated as equal (S3)
+  - [x] `file_state` stores `size_bytes` and `last_modified` always; stores `checksum` only when the mapping's strategy is `checksum` (or a server hash is freely available) (S4)
 - [x] Implement `FilterEngine`
   - [x] Build predicates **per mapping** from `filter_rule` queries: catalog-level rows (`catalog_id` match) + that mapping's rows (`mapping_id` match) (S6, R3)
   - [x] At mapping start, build: a set of `dir_anywhere` directory names (O(1) lookup), a set of `anchored_path` relative paths (O(1) lookup), and a compiled list of `glob` patterns (S6)
@@ -75,20 +75,20 @@ These are not phases — they run throughout and are listed here so they are not
   - [ ] Honor `catalog.case_sensitivity`; use case-folded set keys when `insensitive` (S6)
   - [ ] Filters scope deletes: any file out of scope is invisible to delete logic and never deleted (C5)
 - [x] Implement catalog-level filter evaluation (merged with mapping-level filters)
-- [~] Implement `SyncEngine` (preview generation and execution for local mappings)
+- [x] Implement `SyncEngine` (preview generation and execution for local mappings)
   - [x] `RunPreview` persists results to the `preview_item` staging table, keyed by a `preview_id` (S1)
 	- [ ] `ExecuteSync(ctx, previewId)` streams items from `preview_item` rather than receiving an in-memory diff object (S1)
 	- [ ] During file copies, wrap IO streams with `io.TeeReader` (or similar `ProgressReader`) to emit chunk-level progress updates for smooth UI rendering during large files
-	- [ ] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
-	- [ ] Per-file error handling: wrap each file op; on failure record an `error` log entry with context, increment `files_errored`, and proceed to the next file — never silently skip (C2)
-	- [ ] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
-	- [ ] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
-	- [ ] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
+	- [x] At execute time, re-stat each file (size + mtime) before acting; skip/re-evaluate if changed since preview; record `revalidated`/`skipped_changed` in the log (S2)
+	- [x] Per-file error handling: wrap each file op; on failure record an `error` log entry with context, increment `files_errored`, and proceed to the next file — never silently skip (C2)
+	- [x] A run with `files_errored > 0` ends with status `completed_with_errors` (C2)
+	- [x] State-driven deletes: a file is deleted on the destination only if a `file_state` record shows it existed at the last sync and is now absent from the authoritative side; extra destination files on first sync are reported as "destination-only" and left untouched (C5)
+	- [x] Deletion safety threshold: when a run would delete more than the configured percentage (default 25%) of the destination's in-scope files, require explicit extra confirmation before proceeding (C5)
 	- [x] Multi-mapping loop: a catalog sync runs its `mapping` rows sequentially; preview and summary aggregate totals across mappings; `ctx` cancel halts at the next file boundary regardless of which mapping is active (C1)
 - [x] One-way sync (source → dest) with deletes
-- [ ] One-way sync (dest → source) with deletes
-- [ ] Unit tests for compare engine
-- [ ] Integration tests for sync engine with real temp directories
+- [x] One-way sync (dest → source) with deletes
+- [x] Unit tests for compare engine
+- [x] Integration tests for sync engine with real temp directories
 - [ ] Performance tests (build-tagged): large temp-tree fixtures asserting bounded memory and acceptable scan/sync throughput per §10 (R11 — see `testing.md`)
 
 ---

@@ -368,12 +368,20 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		return err
 	}
 	
+	abortWriter := func() {
+		if aw, ok := writer.(interface{ Abort() error }); ok {
+			aw.Abort()
+		} else {
+			writer.Close()
+		}
+	}
+	
 	// Context-aware copy loop
 	buf := make([]byte, 32*1024)
 	for {
 		select {
 		case <-ctx.Done():
-			writer.Close()
+			abortWriter()
 			return ctx.Err()
 		default:
 		}
@@ -382,15 +390,15 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		if n > 0 {
 			_, wErr := writer.Write(buf[:n])
 			if wErr != nil {
-				writer.Close()
+				abortWriter()
 				return wErr
 			}
 		}
 		if err != nil {
-			writer.Close()
 			if err == io.EOF {
-				return nil
+				return writer.Close() // Successful finish
 			}
+			abortWriter()
 			return err
 		}
 	}
