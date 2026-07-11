@@ -3,7 +3,7 @@
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle } from 'lucide-svelte';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle, Info } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -14,6 +14,7 @@
   import HelpModal from './HelpModal.svelte';
   import HistoryModal from './HistoryModal.svelte';
   import LogViewerModal from './LogViewerModal.svelte';
+  import FileDetailsModal from './FileDetailsModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -136,6 +137,8 @@
   let currentLogId = null;
 
   let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
+  let showDetailsModal = false;
+  let selectedFileDetail = null;
   let alertDialog = { show: false, title: '', message: '' };
 
   function promptConfirm(title, message, isDanger = true) {
@@ -540,6 +543,12 @@
   on:close={handleLogViewerClose}
 />
 
+<FileDetailsModal
+  show={showDetailsModal}
+  item={selectedFileDetail}
+  on:close={() => { showDetailsModal = false; selectedFileDetail = null; }}
+/>
+
 <div id="app">
   <!-- Warning Banner for Dry Run -->
   {#if isDryRun}
@@ -788,6 +797,14 @@
                           Ignore
                         {/if}
                       </span>
+                      <button 
+                        class="btn-icon" 
+                        title="View Details"
+                        style="padding: 4px; margin-left: 4px; color: var(--text-secondary);"
+                        on:click|stopPropagation={() => { selectedFileDetail = item; showDetailsModal = true; }}
+                      >
+                        <Info size={16} />
+                      </button>
                       {#if item.chosen_action === 'copy_to_dest'}
                         <ArrowRight size={18} color="var(--accent-base)" />
                       {:else if item.chosen_action === 'copy_to_source'}

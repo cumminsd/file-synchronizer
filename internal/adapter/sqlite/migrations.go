@@ -107,6 +107,10 @@ var Migrations = []string{
 	`
 	ALTER TABLE filter_rule ADD COLUMN catalog_id INTEGER REFERENCES catalog(id) ON DELETE CASCADE;
 	`,
+	`
+	ALTER TABLE preview_item ADD COLUMN source_size_bytes INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE preview_item ADD COLUMN destination_size_bytes INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.

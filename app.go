@@ -130,7 +130,12 @@ type PreviewItemDTO struct {
 	Status         string `json:"status"`
 	ProposedAction string `json:"proposed_action"`
 	ChosenAction   string `json:"chosen_action"`
-	SizeBytes      int64  `json:"size_bytes"`
+	SizeBytes            int64      `json:"size_bytes"`
+	SourceSizeBytes      int64      `json:"source_size_bytes"`
+	DestinationSizeBytes int64      `json:"destination_size_bytes"`
+	SourceModified       *time.Time `json:"source_modified"`
+	DestinationModified  *time.Time `json:"destination_modified"`
+	Detail               string     `json:"detail"`
 }
 
 type SyncLogDTO struct {
@@ -464,13 +469,18 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 		}
 
 		dtos = append(dtos, PreviewItemDTO{
-			ID:             int64(i + 1),
-			MappingName:    name,
-			RelativePath:   it.RelativePath,
-			Status:         it.Status,
-			ProposedAction: it.ProposedAction,
-			ChosenAction:   it.ChosenAction,
-			SizeBytes:      it.SizeBytes,
+			ID:                   int64(i + 1),
+			MappingName:          name,
+			RelativePath:         it.RelativePath,
+			Status:               it.Status,
+			ProposedAction:       it.ProposedAction,
+			ChosenAction:         it.ChosenAction,
+			SizeBytes:            it.SizeBytes,
+			SourceSizeBytes:      it.SourceSizeBytes,
+			DestinationSizeBytes: it.DestinationSizeBytes,
+			SourceModified:       it.SourceModified,
+			DestinationModified:  it.DestinationModified,
+			Detail:               it.Detail,
 		})
 	}
 	return dtos, nil

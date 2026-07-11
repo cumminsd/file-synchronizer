@@ -360,8 +360,8 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 		return err
 	}
 	
-	query := `INSERT INTO preview_item (preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail) 
-	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO preview_item (preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	stmt, err := tx.Prepare(query)
 	if err != nil {
 		tx.Rollback() //nolint:errcheck
@@ -380,7 +380,7 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 			dstMod = &s
 		}
 		
-		_, err = stmt.Exec(item.PreviewID, item.MappingID, item.RelativePath, item.Status, item.ProposedAction, item.ChosenAction, item.SizeBytes, srcMod, dstMod, item.Detail)
+		_, err = stmt.Exec(item.PreviewID, item.MappingID, item.RelativePath, item.Status, item.ProposedAction, item.ChosenAction, item.SizeBytes, item.SourceSizeBytes, item.DestinationSizeBytes, srcMod, dstMod, item.Detail)
 		if err != nil {
 			tx.Rollback() //nolint:errcheck
 			return err
@@ -391,7 +391,7 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 }
 
 func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
-	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail 
+	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
 	          FROM preview_item WHERE preview_id = ? 
 	          ORDER BY relative_path ASC LIMIT ? OFFSET ?`
 	rows, err := a.db.Query(query, previewID, limit, offset)
@@ -404,7 +404,7 @@ func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]p
 	for rows.Next() {
 		var p port.PreviewItem
 		var srcMod, dstMod *string
-		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
+		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &p.SourceSizeBytes, &p.DestinationSizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
 			return nil, err
 		}
 		if srcMod != nil {

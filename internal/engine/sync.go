@@ -177,11 +177,13 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 		if srcExists {
 			item.SizeBytes = srcEntry.Size
+			item.SourceSizeBytes = srcEntry.Size
 			item.SourceModified = &srcEntry.LastModified
 		} else if dstExists {
 			item.SizeBytes = dstEntry.Size
 		}
 		if dstExists {
+			item.DestinationSizeBytes = dstEntry.Size
 			item.DestinationModified = &dstEntry.LastModified
 		}
 

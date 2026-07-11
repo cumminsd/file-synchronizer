@@ -46,16 +46,18 @@ type FileState struct {
 }
 
 type PreviewItem struct {
-	PreviewID           string
-	MappingID           int64
-	RelativePath        string
-	Status              string
-	ProposedAction      string
-	ChosenAction        string
-	SizeBytes           int64
-	SourceModified      *time.Time
-	DestinationModified *time.Time
-	Detail              string
+	PreviewID            string
+	MappingID            int64
+	RelativePath         string
+	Status               string
+	ProposedAction       string
+	ChosenAction         string
+	SizeBytes            int64
+	SourceSizeBytes      int64
+	DestinationSizeBytes int64
+	SourceModified       *time.Time
+	DestinationModified  *time.Time
+	Detail               string
 }
 
 type StatePort interface {
