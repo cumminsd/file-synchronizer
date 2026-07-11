@@ -57,6 +57,15 @@
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
 
+  function formatAction(action) {
+    if (!action) return '';
+    if (action === 'copy_to_dest') return 'Copy to dest';
+    if (action === 'copy_to_source') return 'Copy to source';
+    if (action === 'delete_dest') return 'Delete from dest';
+    if (action === 'delete_source') return 'Delete from source';
+    return action.charAt(0).toUpperCase() + action.slice(1).replace(/_/g, ' ');
+  }
+
   $: percentage = data.total_bytes > 0 ? Math.round((data.processed_bytes / data.total_bytes) * 100) : (data.total_items > 0 ? Math.round((data.processed_items / data.total_items) * 100) : 0);
 </script>
 
@@ -92,7 +101,7 @@
         <!-- Current File Display -->
         <div style="font-size: 13px; color: var(--text-secondary); background: var(--bg-tertiary); padding: 12px; border-radius: 6px; font-family: monospace;">
           {#if data.current_file}
-            <div style="color: var(--text-muted); margin-bottom: 4px;">{data.action} ({formatBytes(data.current_file_size)}):</div>
+            <div style="color: var(--text-muted); margin-bottom: 4px;">{formatAction(data.action)} ({formatBytes(data.current_file_size)}):</div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title={data.current_file}>{data.current_file}</div>
           {:else}
             <div style="color: var(--text-muted);">Preparing...</div>
