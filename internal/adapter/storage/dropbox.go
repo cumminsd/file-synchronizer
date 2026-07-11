@@ -210,6 +210,11 @@ func (a *DropboxAdapter) OpenWriter(ctx context.Context, relPath string) (io.Wri
 	return w, nil
 }
 
+func (a *DropboxAdapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	// Dropbox sets mod time during upload, not as a separate operation
+	return nil
+}
+
 func (a *DropboxAdapter) DeleteFile(ctx context.Context, relPath string) error {
 	p := a.resolve(relPath)
 	arg := files.NewDeleteArg(p)

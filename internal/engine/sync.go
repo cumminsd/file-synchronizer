@@ -308,11 +308,11 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		var opErr error
 		switch item.ChosenAction {
 		case "copy_to_dest":
-			opErr = e.copyWithRetry(ctx, source, dest, item, retryCount, opts)
+			opErr = e.copyWithRetry(ctx, source, dest, item, item.SourceModified, retryCount, opts)
 		case "delete_dest":
 			opErr = dest.DeleteFile(ctx, item.RelativePath)
 		case "copy_to_source":
-			opErr = e.copyWithRetry(ctx, dest, source, item, retryCount, opts)
+			opErr = e.copyWithRetry(ctx, dest, source, item, item.DestinationModified, retryCount, opts)
 		case "delete_source":
 			opErr = source.DeleteFile(ctx, item.RelativePath)
 		case "skip", "conflict":
@@ -375,7 +375,7 @@ func (pw *progressWriter) Write(p []byte) (n int, err error) {
 	return n, nil
 }
 
-func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, opts port.ExecuteOptions) error {
+func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, opts port.ExecuteOptions) error {
 	reader, err := srcStorage.OpenReader(ctx, item.RelativePath)
 	if err != nil {
 		return err
@@ -421,7 +421,11 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		}
 		if err != nil {
 			if err == io.EOF {
-				return writer.Close() // Successful finish
+				wErr := writer.Close() // Successful finish
+				if wErr == nil && mtime != nil {
+					_ = dstStorage.SetModTime(ctx, item.RelativePath, *mtime)
+				}
+				return wErr
 			}
 			abortWriter()
 			return err
@@ -429,10 +433,10 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 	}
 }
 
-func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, retries int, opts port.ExecuteOptions) error {
+func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, retries int, opts port.ExecuteOptions) error {
 	var err error
 	for attempt := 0; attempt <= retries; attempt++ {
-		err = e.copyFile(ctx, srcStorage, dstStorage, item, opts)
+		err = e.copyFile(ctx, srcStorage, dstStorage, item, mtime, opts)
 		if err == nil {
 			return nil
 		}

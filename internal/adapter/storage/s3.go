@@ -268,10 +268,17 @@ func (a *S3Adapter) OpenWriter(ctx context.Context, relPath string) (io.WriteClo
 		errCh <- err
 	}()
 
-	return &s3WriteCloser{
+	w := &s3WriteCloser{
 		pw:  pw,
 		err: errCh,
-	}, nil
+	}
+	return w, nil
+}
+
+func (a *S3Adapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	// AWS S3 does not support explicitly setting the LastModified time.
+	// It is always set to the upload time. We return nil to satisfy the interface.
+	return nil
 }
 
 func (a *S3Adapter) DeleteFile(ctx context.Context, relPath string) error {

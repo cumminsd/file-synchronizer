@@ -29,6 +29,14 @@ func (m *MockStorage) Capabilities() port.CompareCapabilities {
 	return port.CompareCapabilities{ModifiedTime: true, ContentHash: false}
 }
 
+func (m *MockStorage) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	if entry, ok := m.Files[path]; ok {
+		entry.LastModified = mtime
+		m.Files[path] = entry
+	}
+	return nil
+}
+
 func (m *MockStorage) Walk(ctx context.Context, shouldDescend func(string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, len(m.Files))
 	errs := make(chan error, 1)

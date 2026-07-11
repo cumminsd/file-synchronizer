@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -220,6 +221,11 @@ func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.Writ
 		tempPath: tempPath,
 		destPath: absPath,
 	}, nil
+}
+
+func (a *LocalDiskAdapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	absPath := filepath.Join(a.basePath, path)
+	return os.Chtimes(absPath, mtime, mtime)
 }
 
 func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {
