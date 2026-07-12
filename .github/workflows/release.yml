@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libwebkit2gtk-4.0-dev nsis
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev nsis
 
       - name: Install Windows Dependencies
         if: runner.os == 'Windows'
@@ -77,7 +77,7 @@ jobs:
       - name: Build Linux
         if: runner.os == 'Linux'
         run: |
-          wails build -platform ${{ matrix.platform }}
+          wails build -platform ${{ matrix.platform }} -tags webkit2_41
           
           # Create a clean packaging directory
           mkdir -p package-linux
