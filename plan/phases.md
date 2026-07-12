@@ -195,9 +195,9 @@ These are not phases — they run throughout and are listed here so they are not
 
 **Goal:** Reproducible, distributable builds for all three platforms, with a clear path to signed releases.
 
-- [ ] GitHub Actions **release workflow** on tag `vX.Y.Z`: build matrix on `ubuntu`/`macos`/`windows` runners via `wails build` (R12 — see `ci-cd.md`)
-- [ ] Produce platform deliverables (macOS `.app`/`.dmg`, Windows `.exe`/installer, Linux binary/AppImage/tar); embed version + commit via `-ldflags`
-- [ ] Generate `SHA256SUMS` across artifacts and publish a GitHub Release with artifacts + checksums (R12)
+- [x] GitHub Actions **release workflow** on tag `vX.Y.Z`: build matrix on `ubuntu`/`macos`/`windows` runners via `wails build` (R12 — see `ci-cd.md`)
+- [x] Produce platform deliverables (macOS `.app`/`.dmg`, Windows `.exe`/installer, Linux binary/AppImage/tar); embed version + commit via `-ldflags`
+- [x] Generate `SHA256SUMS` across artifacts and publish a GitHub Release with artifacts + checksums (R12)
 - [ ] **Performance CI job** (scheduled/manual) running the `perf`-tagged tests/benchmarks (R11)
 - [ ] Finalize embedded user documentation content (Help modal); verify export/download (R13)
 - [ ] Document the "unidentified developer / SmartScreen" warnings and checksum verification for unsigned builds (R14)
