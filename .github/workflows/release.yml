@@ -77,8 +77,25 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           wails build -platform ${{ matrix.platform }}
-          mv build/bin/synchronizer ./${{ matrix.artifact_name }}
-          tar -czvf ${{ matrix.artifact_name }}.tar.gz ${{ matrix.artifact_name }}
+          
+          # Create a clean packaging directory
+          mkdir -p package-linux
+          mv build/bin/synchronizer package-linux/${{ matrix.artifact_name }}
+          cp build/appicon.png package-linux/icon.png
+          
+          # Generate a .desktop file
+          cat << 'EOF' > package-linux/file-synchronizer.desktop
+          [Desktop Entry]
+          Name=File Synchronizer
+          Exec=./synchronizer-linux-amd64
+          Icon=./icon.png
+          Type=Application
+          Categories=Utility;System;
+          EOF
+          
+          cd package-linux
+          tar -czvf ../${{ matrix.artifact_name }}.tar.gz *
+          cd ..
 
       - name: Upload Artifacts (Linux)
         if: runner.os == 'Linux'
