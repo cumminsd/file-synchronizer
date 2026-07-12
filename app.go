@@ -366,6 +366,18 @@ func (a *App) DeleteMapping(id int64) error {
 
 // RunScan runs a dry run scan to generate a preview. session by scanning the mapping
 func (a *App) RunScan(catalogID int64) (string, error) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.syncMu.Lock()
+	a.syncCancel = cancel
+	a.syncMu.Unlock()
+
+	defer func() {
+		a.syncMu.Lock()
+		a.syncCancel = nil
+		a.syncMu.Unlock()
+		cancel()
+	}()
+
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
 	if err != nil {
 		return "", fmt.Errorf("failed to get mappings: %v", err)
@@ -400,7 +412,32 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
 		allFilters := append(catalogFilters, mappingFilters...)
 
-		items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters, syncMode)
+		opts := port.ScanOptions{
+			OnProgress: func(sourceCount int, destCount int, phase string, totalComparisons int, srcCompleted int, dstCompleted int) {
+				if !a.isTest {
+					runtime.EventsEmit(a.ctx, "scan-progress", map[string]interface{}{
+						"sourceCount":          sourceCount,
+						"destCount":            destCount,
+						"phase":                phase,
+						"totalComparisons":     totalComparisons,
+						"srcCompleted":         srcCompleted,
+						"dstCompleted":         dstCompleted,
+					})
+				}
+			},
+			OnHashing: func(side string, path string, bytesProcessed int64, totalBytes int64) {
+				if !a.isTest {
+					runtime.EventsEmit(a.ctx, "scan-hashing", map[string]interface{}{
+						"side":           side,
+						"path":           path,
+						"bytesProcessed": bytesProcessed,
+						"totalBytes":     totalBytes,
+					})
+				}
+			},
+		}
+
+		items, err := a.syncEngine.Scan(ctx, source, dest, mapping, allFilters, syncMode, opts)
 		if err != nil {
 			return "", fmt.Errorf("scan failed for mapping %d: %v", mapping.ID, err)
 		}

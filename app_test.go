@@ -222,9 +222,10 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 	sessionID, _ := app.RunScan(catID)
 	app.Sync(sessionID, false) //nolint:errcheck
 
-	// Modify file in BOTH source and dest to trigger a conflict
+	// Modify file in BOTH source and dest to trigger a conflict.
+	// Use different sizes so size_and_date mode detects the difference.
 	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v2-src"), 0644) //nolint:errcheck
-	os.WriteFile(filepath.Join(destPath, "test.txt"), []byte("v2-dst"), 0644) //nolint:errcheck
+	os.WriteFile(filepath.Join(destPath, "test.txt"), []byte("v2-dst-longer"), 0644) //nolint:errcheck
 
 	// Run Scan again
 	sessionID, _ = app.RunScan(catID)

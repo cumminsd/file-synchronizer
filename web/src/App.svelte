@@ -11,6 +11,7 @@
   import AlertModal from './AlertModal.svelte';
   import SyncProgressModal from './SyncProgressModal.svelte';
   import SyncSummaryModal from './SyncSummaryModal.svelte';
+  import ScanProgressModal from './ScanProgressModal.svelte';
   import HelpModal from './HelpModal.svelte';
   import HistoryModal from './HistoryModal.svelte';
   import LogViewerModal from './LogViewerModal.svelte';
@@ -29,12 +30,14 @@
   let syncProgress = null;
   let syncSummary = null;
   let showSummaryModal = false;
+  let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
   
   // Scan Results Filters
   let searchQuery = '';
   let statusFilter = 'changed';
 
   $: lowerSearchQuery = searchQuery.toLowerCase();
+  $: updateStateCount = scanResults.filter(i => i.chosen_action === 'update_state').length;
   $: filteredResults = scanResults.filter(item => {
     let matchesStatus = true;
     if (statusFilter === 'changed') {
@@ -192,14 +195,46 @@
     // Load catalogs
     await loadCatalogs();
 
-    // Listen for sync progress events
     EventsOn("sync_progress", (data) => {
       syncProgress = data;
+    });
+    EventsOn("scan-progress", (data) => {
+      if (data.phase === 'scanning' || data.phase === 'comparing') {
+        scanProgress = { 
+          ...scanProgress, 
+          ...data, 
+          srcHashingPath: '', srcHashingProcessed: 0, srcHashingTotal: 0,
+          dstHashingPath: '', dstHashingProcessed: 0, dstHashingTotal: 0
+        };
+      } else {
+        scanProgress = { ...scanProgress, ...data };
+      }
+    });
+    EventsOn("scan-hashing", (data) => {
+      if (data.side === 'source') {
+        scanProgress = { 
+          ...scanProgress, 
+          phase: 'hashing',
+          srcHashingPath: data.path,
+          srcHashingProcessed: data.bytesProcessed,
+          srcHashingTotal: data.totalBytes
+        };
+      } else {
+        scanProgress = { 
+          ...scanProgress, 
+          phase: 'hashing',
+          dstHashingPath: data.path,
+          dstHashingProcessed: data.bytesProcessed,
+          dstHashingTotal: data.totalBytes
+        };
+      }
     });
   });
 
   onDestroy(() => {
     EventsOff("sync_progress");
+    EventsOff("scan-progress");
+    EventsOff("scan-hashing");
   });
 
   async function loadCatalogs() {
@@ -290,6 +325,7 @@
 
   async function startScan() {
     isScanning = true;
+    scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
     scanResults = [];
     syncComplete = false;
     currentSessionId = null;
@@ -299,9 +335,12 @@
       scanResults = await GetScanResults(currentSessionId);
     } catch (e) {
       console.error(e);
-      promptAlert("Error", "Failed to start scan: " + e);
+      if (!isCanceling && !e.toString().includes("context canceled")) {
+        promptAlert("Error", "Failed to start scan: " + e);
+      }
     } finally {
       isScanning = false;
+      isCanceling = false;
     }
   }
 
@@ -549,6 +588,13 @@
   on:close={() => { showDetailsModal = false; selectedFileDetail = null; }}
 />
 
+<ScanProgressModal
+  show={isScanning}
+  data={scanProgress}
+  isCanceling={isCanceling}
+  on:cancel={handleCancelSync}
+/>
+
 <div id="app">
   <!-- Warning Banner for Dry Run -->
   {#if isDryRun}
@@ -711,6 +757,15 @@
               </button>
             </div>
           </div>
+
+          {#if updateStateCount > 0 && statusFilter === 'changed'}
+            <div style="margin: 0 0 16px 0; padding: 12px 16px; background: rgba(var(--accent-base-rgb, 59, 130, 246), 0.1); border: 1px solid var(--accent-base); border-radius: var(--radius-md); display: flex; align-items: center; gap: 12px; color: var(--text-primary); font-size: 0.85rem;">
+              <ShieldAlert size={18} style="color: var(--accent-base);" />
+              <div>
+                <strong>{updateStateCount} items</strong> were identical on both sides but missing from the database. Click <strong>Sync</strong> to update their database records instantly without copying.
+              </div>
+            </div>
+          {/if}
           
           <div style="display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;">
             <div style="background: {selectedIndices.size > 0 ? 'rgba(var(--accent-base-rgb, 59, 130, 246), 0.1)' : 'var(--bg-surface)'}; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); transition: background-color 0.2s;">

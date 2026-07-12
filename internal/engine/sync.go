@@ -2,9 +2,16 @@ package engine
 
 import (
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"hash"
 	"io"
 	"sort"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"synchronizer/internal/port"
@@ -20,8 +27,76 @@ func NewSyncEngine(statePort port.StatePort) *SyncEngine {
 	}
 }
 
+type progressReader struct {
+	ctx            context.Context
+	r              io.Reader
+	side           string
+	path           string
+	totalBytes     int64
+	bytesProcessed int64
+	onProgress     func(side string, path string, bytesProcessed int64, totalBytes int64)
+	lastUpdate     time.Time
+}
+
+func (pr *progressReader) Read(p []byte) (int, error) {
+	select {
+	case <-pr.ctx.Done():
+		return 0, pr.ctx.Err()
+	default:
+	}
+
+	n, err := pr.r.Read(p)
+	if n > 0 {
+		pr.bytesProcessed += int64(n)
+		if pr.onProgress != nil {
+			if pr.bytesProcessed == pr.totalBytes || time.Since(pr.lastUpdate) > 100*time.Millisecond {
+				pr.onProgress(pr.side, pr.path, pr.bytesProcessed, pr.totalBytes)
+				pr.lastUpdate = time.Now()
+			}
+		}
+	}
+	return n, err
+}
+
+func (e *SyncEngine) computeHash(ctx context.Context, storage port.StoragePort, side string, path string, algo string, size int64, onProgress func(string, string, int64, int64)) (string, error) {
+	if algo == "" {
+		return "", nil
+	}
+	rc, err := storage.OpenReader(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+
+	var h hash.Hash
+	switch algo {
+	case "sha256":
+		h = sha256.New()
+	case "md5":
+		h = md5.New()
+	default:
+		return "", fmt.Errorf("unsupported hash algorithm for computation: %s", algo)
+	}
+
+	pr := &progressReader{
+		ctx:            ctx,
+		r:              rc,
+		side:           side,
+		path:           path,
+		totalBytes:     size,
+		bytesProcessed: 0,
+		onProgress:     onProgress,
+		lastUpdate:     time.Now(),
+	}
+
+	if _, err := io.Copy(h, pr); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // Scan compares the source and destination storage and returns a list of PreviewItems
-func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule, syncMode string) ([]port.PreviewItem, error) {
+func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule, syncMode string, opts port.ScanOptions) ([]port.PreviewItem, error) {
 	matcher := NewFilterMatcher(filters)
 
 	srcCh, srcErrs := source.Walk(ctx, matcher.ShouldDescend)
@@ -30,46 +105,60 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 	srcFiles := make(map[string]port.Entry)
 	dstFiles := make(map[string]port.Entry)
 	
-	// Drain source
-	for {
+	srcCount := 0
+	dstCount := 0
+	lastUpdate := time.Now()
+
+	var totalComparisons int
+	var srcCompleted int32
+	var dstCompleted int32
+
+	var progressMu sync.Mutex
+	notifyProgress := func(phase string, force bool) {
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		if opts.OnProgress != nil {
+			if force || time.Since(lastUpdate) > 100*time.Millisecond {
+				opts.OnProgress(srcCount, dstCount, phase, totalComparisons, int(atomic.LoadInt32(&srcCompleted)), int(atomic.LoadInt32(&dstCompleted)))
+				lastUpdate = time.Now()
+			}
+		}
+	}
+
+	for srcCh != nil || srcErrs != nil || dstCh != nil || dstErrs != nil {
 		select {
 		case err, ok := <-srcErrs:
-			if ok && err != nil {
+			if !ok {
+				srcErrs = nil
+			} else if err != nil {
 				return nil, err
 			}
-			srcErrs = nil
 		case entry, ok := <-srcCh:
 			if !ok {
 				srcCh = nil
 			} else {
 				srcFiles[entry.RelativePath] = entry
+				srcCount++
+				notifyProgress("scanning", false)
 			}
-		}
-		if srcErrs == nil && srcCh == nil {
-			break
-		}
-	}
-	
-	// Drain dest
-	for {
-		select {
 		case err, ok := <-dstErrs:
-			if ok && err != nil {
+			if !ok {
+				dstErrs = nil
+			} else if err != nil {
 				return nil, err
 			}
-			dstErrs = nil
 		case entry, ok := <-dstCh:
 			if !ok {
 				dstCh = nil
 			} else {
 				dstFiles[entry.RelativePath] = entry
+				dstCount++
+				notifyProgress("scanning", false)
 			}
 		}
-		if dstErrs == nil && dstCh == nil {
-			break
-		}
 	}
-	
+	notifyProgress("comparing", true)
+
 	var items []port.PreviewItem
 
 	statesList, err := e.statePort.GetAllFileStates(mapping.ID)
@@ -97,7 +186,8 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 	}
 
-	isChanged := func(current port.Entry, state *port.FileState, cap port.CompareCapabilities) bool {
+	isChanged := func(current port.Entry, state *port.FileState, storage port.StoragePort, side string) bool {
+		cap := storage.Capabilities()
 		if state == nil {
 			return true
 		}
@@ -111,8 +201,15 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		}
 		
 		if mapping.ComparisonStrategy == "checksum" {
-			if current.Hash != "" && state.Checksum != nil && *state.Checksum != "" {
-				return current.Hash != *state.Checksum
+			hashStr := current.Hash
+			if hashStr == "" && cap.ContentHash {
+				computed, err := e.computeHash(ctx, storage, side, current.RelativePath, cap.HashAlgorithm, current.Size, opts.OnHashing)
+				if err == nil {
+					hashStr = computed
+				}
+			}
+			if hashStr != "" && state.Checksum != nil && *state.Checksum != "" {
+				return hashStr != *state.Checksum
 			}
 			// If we lack the hash, assume it changed to force a re-evaluation
 			return true
@@ -139,33 +236,87 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		allPaths[p] = true
 	}
 
-	for path := range allPaths {
-		if !matcher.ShouldInclude(path) {
-			continue
+	allKeys := make([]string, 0, len(allPaths))
+	for p := range allPaths {
+		if matcher.ShouldInclude(p) {
+			allKeys = append(allKeys, p)
 		}
+	}
+	totalComparisons = len(allKeys)
+	sort.Strings(allKeys)
 
+	srcResults := make(map[string]bool)
+	dstResults := make(map[string]bool)
+	var srcErr, dstErr error
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		for _, path := range allKeys {
+			select {
+			case <-ctx.Done():
+				srcErr = ctx.Err()
+				return
+			default:
+			}
+			
+			srcEntry, srcExists := srcFiles[path]
+			var srcState *port.FileState
+			if pair := knownStates[path]; pair != nil {
+				srcState = pair.source
+			}
+			
+			if srcExists {
+				srcResults[path] = isChanged(srcEntry, srcState, source, "source")
+				atomic.AddInt32(&srcCompleted, 1)
+				notifyProgress("comparing", false)
+			} else if srcState != nil {
+				srcResults[path] = true
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		for _, path := range allKeys {
+			select {
+			case <-ctx.Done():
+				dstErr = ctx.Err()
+				return
+			default:
+			}
+			
+			dstEntry, dstExists := dstFiles[path]
+			var dstState *port.FileState
+			if pair := knownStates[path]; pair != nil {
+				dstState = pair.dest
+			}
+			
+			if dstExists {
+				dstResults[path] = isChanged(dstEntry, dstState, dest, "dest")
+				atomic.AddInt32(&dstCompleted, 1)
+				notifyProgress("comparing", false)
+			} else if dstState != nil {
+				dstResults[path] = true
+			}
+		}
+	}()
+
+	wg.Wait()
+	if srcErr != nil {
+		return nil, srcErr
+	}
+	if dstErr != nil {
+		return nil, dstErr
+	}
+
+	for _, path := range allKeys {
 		srcEntry, srcExists := srcFiles[path]
 		dstEntry, dstExists := dstFiles[path]
-
-		var srcState, dstState *port.FileState
-		if pair := knownStates[path]; pair != nil {
-			srcState = pair.source
-			dstState = pair.dest
-		}
-
-		srcChanged := false
-		if srcExists {
-			srcChanged = isChanged(srcEntry, srcState, source.Capabilities())
-		} else if srcState != nil {
-			srcChanged = true
-		}
-
-		dstChanged := false
-		if dstExists {
-			dstChanged = isChanged(dstEntry, dstState, dest.Capabilities())
-		} else if dstState != nil {
-			dstChanged = true
-		}
+		srcChanged := srcResults[path]
+		dstChanged := dstResults[path]
 
 		if !srcExists && !dstExists {
 			continue
@@ -192,6 +343,61 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 				different := false
 				if srcEntry.Size != dstEntry.Size {
 					different = true
+				} else if mapping.ComparisonStrategy == "size_only" {
+					different = false
+				} else if mapping.ComparisonStrategy == "checksum" {
+					srcHash := srcEntry.Hash
+					dstHash := dstEntry.Hash
+					srcAlgo := source.Capabilities().HashAlgorithm
+					dstAlgo := dest.Capabilities().HashAlgorithm
+					
+					var wg2 sync.WaitGroup
+					if srcHash == "" && srcAlgo != "" {
+						wg2.Add(1)
+						go func() {
+							defer wg2.Done()
+							computed, err := e.computeHash(ctx, source, "source", srcEntry.RelativePath, srcAlgo, srcEntry.Size, opts.OnHashing)
+							if err == nil {
+								srcHash = computed
+							}
+						}()
+					}
+					if dstHash == "" && dstAlgo != "" {
+						wg2.Add(1)
+						go func() {
+							defer wg2.Done()
+							computed, err := e.computeHash(ctx, dest, "dest", dstEntry.RelativePath, dstAlgo, dstEntry.Size, opts.OnHashing)
+							if err == nil {
+								dstHash = computed
+							}
+						}()
+					}
+					wg2.Wait()
+
+					if srcAlgo != dstAlgo {
+						if source.Capabilities().HashAlgorithm == "sha256" && dstAlgo != "" {
+							computed, err := e.computeHash(ctx, source, "source", srcEntry.RelativePath, dstAlgo, srcEntry.Size, opts.OnHashing)
+							if err == nil {
+								srcHash = computed
+								srcAlgo = dstAlgo
+							}
+						} else if dest.Capabilities().HashAlgorithm == "sha256" && srcAlgo != "" {
+							computed, err := e.computeHash(ctx, dest, "dest", dstEntry.RelativePath, srcAlgo, dstEntry.Size, opts.OnHashing)
+							if err == nil {
+								dstHash = computed
+								dstAlgo = srcAlgo
+							}
+						}
+					}
+
+					if srcHash != "" && dstHash != "" && srcAlgo == dstAlgo {
+						different = (srcHash != dstHash)
+					} else {
+						diff := srcEntry.LastModified.Sub(dstEntry.LastModified).Seconds()
+						if diff < -2.0 || diff > 2.0 {
+							different = true
+						}
+					}
 				} else {
 					diff := srcEntry.LastModified.Sub(dstEntry.LastModified).Seconds()
 					if diff < -2.0 || diff > 2.0 {
@@ -220,8 +426,77 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		} else {
 			if srcExists && dstExists {
 				if srcChanged && dstChanged {
-					item.ProposedAction = "conflict"
-					item.Status = "conflict"
+					different := false
+					if srcEntry.Size != dstEntry.Size {
+						different = true
+					} else if mapping.ComparisonStrategy == "checksum" {
+						srcHash := srcEntry.Hash
+						dstHash := dstEntry.Hash
+						srcAlgo := source.Capabilities().HashAlgorithm
+						dstAlgo := dest.Capabilities().HashAlgorithm
+						
+						var wg2 sync.WaitGroup
+						if srcHash == "" && srcAlgo != "" {
+							wg2.Add(1)
+							go func() {
+								defer wg2.Done()
+								computed, err := e.computeHash(ctx, source, "source", srcEntry.RelativePath, srcAlgo, srcEntry.Size, opts.OnHashing)
+								if err == nil {
+									srcHash = computed
+								}
+							}()
+						}
+						if dstHash == "" && dstAlgo != "" {
+							wg2.Add(1)
+							go func() {
+								defer wg2.Done()
+								computed, err := e.computeHash(ctx, dest, "dest", dstEntry.RelativePath, dstAlgo, dstEntry.Size, opts.OnHashing)
+								if err == nil {
+									dstHash = computed
+								}
+							}()
+						}
+						wg2.Wait()
+
+						if srcAlgo != dstAlgo {
+							if source.Capabilities().HashAlgorithm == "sha256" && dstAlgo != "" {
+								computed, err := e.computeHash(ctx, source, "source", srcEntry.RelativePath, dstAlgo, srcEntry.Size, opts.OnHashing)
+								if err == nil {
+									srcHash = computed
+									srcAlgo = dstAlgo
+								}
+							} else if dest.Capabilities().HashAlgorithm == "sha256" && srcAlgo != "" {
+								computed, err := e.computeHash(ctx, dest, "dest", dstEntry.RelativePath, srcAlgo, dstEntry.Size, opts.OnHashing)
+								if err == nil {
+									dstHash = computed
+									dstAlgo = srcAlgo
+								}
+							}
+						}
+
+						if srcHash != "" && dstHash != "" && srcAlgo == dstAlgo {
+							different = (srcHash != dstHash)
+						} else {
+							diff := srcEntry.LastModified.Sub(dstEntry.LastModified).Seconds()
+							if diff < -2.0 || diff > 2.0 {
+								different = true
+							}
+						}
+					} else if mapping.ComparisonStrategy == "size_and_date" {
+						diff := srcEntry.LastModified.Sub(dstEntry.LastModified).Seconds()
+						if diff < -2.0 || diff > 2.0 {
+							different = true
+						}
+					}
+					
+					if different {
+						item.ProposedAction = "conflict"
+						item.Status = "conflict"
+					} else {
+						// They are identical on disk! We just need to update the database state
+						item.ProposedAction = "update_state"
+						item.Status = "unchanged"
+					}
 				} else if srcChanged && !dstChanged {
 					item.ProposedAction = "copy_to_dest"
 					item.Status = "different"
@@ -264,6 +539,8 @@ func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest por
 		item.ChosenAction = item.ProposedAction
 		items = append(items, item)
 	}
+
+	notifyProgress("comparing", true)
 	
 	return items, nil
 }
@@ -309,16 +586,25 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		}
 
 		var opErr error
+		var computedHash string
 		switch item.ChosenAction {
 		case "copy_to_dest":
-			opErr = e.copyWithRetry(ctx, source, dest, item, item.SourceModified, retryCount, opts)
+			algo := dest.Capabilities().HashAlgorithm
+			if algo == "" {
+				algo = source.Capabilities().HashAlgorithm
+			}
+			computedHash, opErr = e.copyWithRetry(ctx, source, dest, item, item.SourceModified, algo, retryCount, opts)
 		case "delete_dest":
 			opErr = dest.DeleteFile(ctx, item.RelativePath)
 		case "copy_to_source":
-			opErr = e.copyWithRetry(ctx, dest, source, item, item.DestinationModified, retryCount, opts)
+			algo := source.Capabilities().HashAlgorithm
+			if algo == "" {
+				algo = dest.Capabilities().HashAlgorithm
+			}
+			computedHash, opErr = e.copyWithRetry(ctx, dest, source, item, item.DestinationModified, algo, retryCount, opts)
 		case "delete_source":
 			opErr = source.DeleteFile(ctx, item.RelativePath)
-		case "skip", "conflict":
+		case "skip", "conflict", "update_state":
 			// Do nothing
 		}
 		
@@ -331,11 +617,28 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		}
 
 		//nolint:staticcheck
-		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" || item.ChosenAction == "update_state" {
 			srcStat, err1 := source.Stat(ctx, item.RelativePath)
 			dstStat, err2 := dest.Stat(ctx, item.RelativePath)
 			if err1 == nil && err2 == nil {
 				now := time.Now()
+				
+				// Use the on-the-fly computed hash if we just performed a copy
+				if computedHash != "" {
+					if srcStat.Hash == "" {
+						srcStat.Hash = computedHash
+					}
+					if dstStat.Hash == "" {
+						dstStat.Hash = computedHash
+					}
+				}
+				var srcHashPtr, dstHashPtr *string
+				if srcStat.Hash != "" {
+					srcHashPtr = &srcStat.Hash
+				}
+				if dstStat.Hash != "" {
+					dstHashPtr = &dstStat.Hash
+				}
 				states := []port.FileState{
 					{
 						MappingID:    item.MappingID,
@@ -343,6 +646,7 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 						RelativePath: item.RelativePath,
 						SizeBytes:    srcStat.Size,
 						LastModified: srcStat.LastModified,
+						Checksum:     srcHashPtr,
 						SyncedAt:     now,
 					},
 					{
@@ -351,6 +655,7 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 						RelativePath: item.RelativePath,
 						SizeBytes:    dstStat.Size,
 						LastModified: dstStat.LastModified,
+						Checksum:     dstHashPtr,
 						SyncedAt:     now,
 					},
 				}
@@ -379,16 +684,16 @@ func (pw *progressWriter) Write(p []byte) (n int, err error) {
 	return n, nil
 }
 
-func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, opts port.ExecuteOptions) error {
+func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, algo string, opts port.ExecuteOptions) (string, error) {
 	reader, err := srcStorage.OpenReader(ctx, item.RelativePath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = reader.Close() }()
 	
 	writer, err := dstStorage.OpenWriter(ctx, item.RelativePath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	
 	abortWriter := func() {
@@ -403,7 +708,17 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		item:       item,
 		onProgress: opts.OnChunkProgress,
 	}
-	progressReader := io.TeeReader(reader, pw)
+	
+	var hasher hash.Hash
+	if algo == "md5" {
+		hasher = md5.New()
+	} else {
+		hasher = sha256.New()
+	}
+	
+	// TeeReader duplicates reads: it sends bytes to BOTH the hasher and the progress writer
+	hashReader := io.TeeReader(reader, hasher)
+	progressReader := io.TeeReader(hashReader, pw)
 
 	// Context-aware copy loop
 	buf := make([]byte, 32*1024)
@@ -411,7 +726,7 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 		select {
 		case <-ctx.Done():
 			abortWriter()
-			return ctx.Err()
+			return "", ctx.Err()
 		default:
 		}
 		
@@ -420,7 +735,7 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 			_, wErr := writer.Write(buf[:n])
 			if wErr != nil {
 				abortWriter()
-				return wErr
+				return "", wErr
 			}
 		}
 		if err != nil {
@@ -429,34 +744,35 @@ func (e *SyncEngine) copyFile(ctx context.Context, srcStorage port.StoragePort, 
 				if wErr == nil && mtime != nil {
 					_ = dstStorage.SetModTime(ctx, item.RelativePath, *mtime)
 				}
-				return wErr
+				return fmt.Sprintf("%x", hasher.Sum(nil)), wErr
 			}
 			abortWriter()
-			return err
+			return "", err
 		}
 	}
 }
 
-func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, retries int, opts port.ExecuteOptions) error {
+func (e *SyncEngine) copyWithRetry(ctx context.Context, srcStorage port.StoragePort, dstStorage port.StoragePort, item port.PreviewItem, mtime *time.Time, algo string, retries int, opts port.ExecuteOptions) (string, error) {
 	var err error
+	var computedHash string
 	for attempt := 0; attempt <= retries; attempt++ {
-		err = e.copyFile(ctx, srcStorage, dstStorage, item, mtime, opts)
+		computedHash, err = e.copyFile(ctx, srcStorage, dstStorage, item, mtime, algo, opts)
 		if err == nil {
-			return nil
+			return computedHash, nil
 		}
 		
 		// If context is canceled, do not retry
 		if ctx.Err() != nil {
-			return err
+			return "", err
 		}
 		
 		if attempt < retries {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return "", ctx.Err()
 			case <-time.After(1 * time.Second):
 			}
 		}
 	}
-	return err
+	return "", err
 }
