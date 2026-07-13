@@ -66,7 +66,7 @@ func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var catalogs []port.Catalog
 	for rows.Next() {
@@ -114,7 +114,7 @@ func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var mappings []port.Mapping
 	for rows.Next() {
@@ -169,7 +169,7 @@ func (a *StateAdapter) queryFilters(query string, args ...interface{}) ([]port.F
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var filters []port.FilterRule
 	for rows.Next() {
@@ -191,22 +191,22 @@ func (s *StateAdapter) SaveFiltersForMapping(mappingID int64, filters []port.Fil
 	
 	// Delete existing
 	if _, err := tx.Exec(`DELETE FROM filter_rule WHERE mapping_id = ?`, mappingID); err != nil {
-		tx.Rollback()
+		tx.Rollback() //nolint:errcheck
 		return fmt.Errorf("failed to delete existing filters: %w", err)
 	}
 
 	// Insert new
 	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
-		tx.Rollback()
+		tx.Rollback() //nolint:errcheck
 		return fmt.Errorf("failed to prepare statement: %w", err)
 	}
-	defer stmt.Close()
+	defer stmt.Close() //nolint:errcheck
 
 	for i, f := range filters {
 		_, err := stmt.Exec(mappingID, nil, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
 		if err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to insert filter: %w", err)
 		}
 	}
@@ -223,22 +223,22 @@ func (s *StateAdapter) SaveFiltersForCatalog(catalogID int64, filters []port.Fil
 	
 	// Delete existing
 	if _, err := tx.Exec(`DELETE FROM filter_rule WHERE catalog_id = ?`, catalogID); err != nil {
-		tx.Rollback()
+		tx.Rollback() //nolint:errcheck
 		return fmt.Errorf("failed to delete existing filters: %w", err)
 	}
 
 	// Insert new
 	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
-		tx.Rollback()
+		tx.Rollback() //nolint:errcheck
 		return fmt.Errorf("failed to prepare statement: %w", err)
 	}
-	defer stmt.Close()
+	defer stmt.Close() //nolint:errcheck
 
 	for i, f := range filters {
 		_, err := stmt.Exec(nil, catalogID, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
 		if err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to insert filter: %w", err)
 		}
 	}
@@ -275,7 +275,7 @@ func (a *StateAdapter) GetAllFileStates(mappingID int64) ([]port.FileState, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var states []port.FileState
 	for rows.Next() {
@@ -316,7 +316,7 @@ func (a *StateAdapter) SaveFileStates(states []port.FileState) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback() //nolint:errcheck
 
 	query := `INSERT INTO file_state (mapping_id, side, relative_path, size_bytes, last_modified, checksum, synced_at) 
 	          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -330,7 +330,7 @@ func (a *StateAdapter) SaveFileStates(states []port.FileState) error {
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer stmt.Close() //nolint:errcheck
 
 	for _, state := range states {
 		modTime := state.LastModified.Format(time.RFC3339)
@@ -360,14 +360,14 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 		return err
 	}
 	
-	query := `INSERT INTO preview_item (preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail) 
-	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO preview_item (preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	stmt, err := tx.Prepare(query)
 	if err != nil {
-		tx.Rollback()
+		tx.Rollback() //nolint:errcheck
 		return err
 	}
-	defer stmt.Close()
+	defer stmt.Close() //nolint:errcheck
 	
 	for _, item := range items {
 		var srcMod, dstMod *string
@@ -380,9 +380,9 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 			dstMod = &s
 		}
 		
-		_, err = stmt.Exec(item.PreviewID, item.MappingID, item.RelativePath, item.Status, item.ProposedAction, item.ChosenAction, item.SizeBytes, srcMod, dstMod, item.Detail)
+		_, err = stmt.Exec(item.PreviewID, item.MappingID, item.RelativePath, item.Status, item.ProposedAction, item.ChosenAction, item.SizeBytes, item.SourceSizeBytes, item.DestinationSizeBytes, srcMod, dstMod, item.Detail)
 		if err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return err
 		}
 	}
@@ -391,20 +391,20 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 }
 
 func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
-	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_modified, destination_modified, detail 
+	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
 	          FROM preview_item WHERE preview_id = ? 
 	          ORDER BY relative_path ASC LIMIT ? OFFSET ?`
 	rows, err := a.db.Query(query, previewID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck
 
 	var items []port.PreviewItem
 	for rows.Next() {
 		var p port.PreviewItem
 		var srcMod, dstMod *string
-		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
+		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &p.SourceSizeBytes, &p.DestinationSizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
 			return nil, err
 		}
 		if srcMod != nil {

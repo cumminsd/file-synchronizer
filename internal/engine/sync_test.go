@@ -29,6 +29,14 @@ func (m *MockStorage) Capabilities() port.CompareCapabilities {
 	return port.CompareCapabilities{ModifiedTime: true, ContentHash: false}
 }
 
+func (m *MockStorage) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	if entry, ok := m.Files[path]; ok {
+		entry.LastModified = mtime
+		m.Files[path] = entry
+	}
+	return nil
+}
+
 func (m *MockStorage) Walk(ctx context.Context, shouldDescend func(string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, len(m.Files))
 	errs := make(chan error, 1)
@@ -117,7 +125,7 @@ func TestSyncEngine_ScanNewFile(t *testing.T) {
 	preview, err := engine.Scan(context.Background(), source, dest, port.Mapping{
 		ID: 1,
 		ComparisonStrategy: "size_and_date",
-	}, nil, "twoway")
+	}, nil, "twoway", port.ScanOptions{})
 	
 	if err != nil {
 		t.Fatalf("Scan failed: %v", err)
@@ -169,7 +177,7 @@ func TestSyncEngine_ScanModifiedFile(t *testing.T) {
 	e := engine.NewSyncEngine(mockState)
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
-	}, nil, "twoway")
+	}, nil, "twoway", port.ScanOptions{})
 	
 	if len(preview) != 1 {
 		t.Fatalf("expected 1 preview item, got %d", len(preview))
@@ -202,7 +210,7 @@ func TestSyncEngine_ScanDeletedFile(t *testing.T) {
 		},
 	}
 	e := engine.NewSyncEngine(mockState)
-	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{}, nil, "twoway")
+	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{}, nil, "twoway", port.ScanOptions{})
 	
 	if len(preview) != 1 {
 		t.Fatalf("expected 1 preview item, got %d", len(preview))
@@ -240,7 +248,7 @@ func TestSyncEngine_ScanUnchangedFile(t *testing.T) {
 	e := engine.NewSyncEngine(mockState)
 	preview, _ := e.Scan(context.Background(), source, dest, port.Mapping{
 		ComparisonStrategy: "size_and_date",
-	}, nil, "twoway")
+	}, nil, "twoway", port.ScanOptions{})
 	
 	// Unchanged files should now generate preview items
 	if len(preview) != 1 {
@@ -407,6 +415,7 @@ func (m *MockStatePort) SaveFileStates(states []port.FileState) error {
 func (m *MockStatePort) DeleteFileState(mappingID int64, side string, relativePath string) error {
 	var filtered []port.FileState
 	for _, s := range m.FileStates {
+		//nolint:staticcheck
 		if !(s.MappingID == mappingID && s.Side == side && s.RelativePath == relativePath) {
 			filtered = append(filtered, s)
 		}

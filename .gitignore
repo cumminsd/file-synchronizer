@@ -1,6 +1,7 @@
-build/
-node_modules/
+build/bin/
+build/obj/
 web/dist/
 web/node_modules/
 *.db
 *.md5
+node_modules/

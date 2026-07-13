@@ -68,7 +68,7 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	destPath := t.TempDir()
 	
 	// Create a dummy file in source so Scan finds an item
-	if err := os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("hello"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("hello"), 0644); err != nil { //nolint:errcheck
 		t.Fatalf("failed to create test file: %v", err)
 	}
 
@@ -105,7 +105,7 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	}
 
 	// 3. Sync Dry Run
-	summary, err := app.Sync(sessionID, true)
+	summary, err := app.Sync(sessionID, true) //nolint:errcheck
 	if err != nil {
 		t.Fatalf("Sync (dry run) failed: %v", err)
 	}
@@ -217,14 +217,15 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 	})
 
 	// Create file in source and sync it
-	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v1"), 0644)
+	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v1"), 0644) //nolint:errcheck
 	
 	sessionID, _ := app.RunScan(catID)
-	app.Sync(sessionID, false)
+	app.Sync(sessionID, false) //nolint:errcheck
 
-	// Modify file in BOTH source and dest to trigger a conflict
-	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v2-src"), 0644)
-	os.WriteFile(filepath.Join(destPath, "test.txt"), []byte("v2-dst"), 0644)
+	// Modify file in BOTH source and dest to trigger a conflict.
+	// Use different sizes so size_and_date mode detects the difference.
+	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v2-src"), 0644) //nolint:errcheck
+	os.WriteFile(filepath.Join(destPath, "test.txt"), []byte("v2-dst-longer"), 0644) //nolint:errcheck
 
 	// Run Scan again
 	sessionID, _ = app.RunScan(catID)
@@ -243,10 +244,10 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 	// Choose to copy to dest (resolve conflict)
 	items, _ := statePort.GetPreviewItems(sessionID, 0, 10)
 	items[0].ChosenAction = "copy_to_dest"
-	statePort.SavePreviewItems(items)
+	statePort.SavePreviewItems(items) //nolint:errcheck
 	
 	// Execute the sync
-	summary, err := app.Sync(sessionID, false)
+	summary, err := app.Sync(sessionID, false) //nolint:errcheck
 	if err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}

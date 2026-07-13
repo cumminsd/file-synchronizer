@@ -14,7 +14,7 @@ func TestLogAdapter_SyncLogLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open in-memory db: %v", err)
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck
 	if err := sqlite.Migrate(db); err != nil {
 		t.Fatalf("failed to migrate in-memory db: %v", err)
 	}

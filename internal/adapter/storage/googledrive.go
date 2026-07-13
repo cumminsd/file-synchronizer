@@ -272,6 +272,11 @@ func (a *GoogleDriveAdapter) OpenWriter(ctx context.Context, relPath string) (io
 	return w, nil
 }
 
+func (a *GoogleDriveAdapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	// Google Drive allows updating modifiedTime, but currently unsupported in our writer.
+	return nil
+}
+
 func (a *GoogleDriveAdapter) DeleteFile(ctx context.Context, relPath string) error {
 	id, isDir, err := a.resolvePath(ctx, relPath)
 	if err != nil {

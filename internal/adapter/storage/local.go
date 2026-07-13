@@ -2,13 +2,14 @@ package storage
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
+
+	"golang.org/x/text/unicode/norm"
 
 	"synchronizer/internal/port"
 )
@@ -29,22 +30,7 @@ func (a *LocalDiskAdapter) Capabilities() port.CompareCapabilities {
 	}
 }
 
-// computeHash reads a file and computes its SHA-256 hash.
-// This is typically called on demand rather than during a fast Walk.
-func (a *LocalDiskAdapter) computeHash(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
 
-	hasher := sha256.New()
-	if _, err := io.Copy(hasher, f); err != nil {
-		return "", err
-	}
-
-	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
 
 func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir string) bool) (<-chan port.Entry, <-chan error) {
 	entries := make(chan port.Entry, 100)
@@ -69,6 +55,11 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir s
 				return nil
 			}
 
+			// Skip symlinks
+			if d.Type()&fs.ModeSymlink != 0 {
+				return nil
+			}
+
 			// Check context cancellation
 			select {
 			case <-ctx.Done():
@@ -87,6 +78,8 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir s
 			
 			// Normalize to forward slashes for internal consistency
 			relPath = filepath.ToSlash(relPath)
+			// Normalize to NFC
+			relPath = norm.NFC.String(relPath)
 
 			if d.IsDir() {
 				if shouldDescend != nil && !shouldDescend(relPath) {
@@ -150,15 +143,86 @@ func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.Read
 	return os.Open(absPath)
 }
 
+type atomicFileWriter struct {
+	f              *os.File
+	tempPath       string
+	destPath       string
+	closed         bool
+	aborted        bool
+	bytesSinceSync int64
+}
+
+func (a *atomicFileWriter) Write(p []byte) (n int, err error) {
+	if a.aborted {
+		return 0, os.ErrClosed
+	}
+	n, err = a.f.Write(p)
+	if err == nil {
+		a.bytesSinceSync += int64(n)
+		// Force OS buffer flush every 16MB to keep the progress UI smooth
+		// and prevent massive UI hangs during Close()
+		if a.bytesSinceSync >= 16*1024*1024 {
+			_ = a.f.Sync()
+			a.bytesSinceSync = 0
+		}
+	}
+	return n, err
+}
+
+func (a *atomicFileWriter) Close() error {
+	if a.closed {
+		return nil
+	}
+	a.closed = true
+
+	if a.aborted {
+		_ = a.f.Close()
+		return os.Remove(a.tempPath)
+	}
+
+	syncErr := a.f.Sync()
+	closeErr := a.f.Close()
+
+	if syncErr != nil || closeErr != nil {
+		_ = os.Remove(a.tempPath)
+		if syncErr != nil {
+			return syncErr
+		}
+		return closeErr
+	}
+
+	return os.Rename(a.tempPath, a.destPath)
+}
+
+func (a *atomicFileWriter) Abort() error {
+	a.aborted = true
+	return a.Close()
+}
+
 func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
 	absPath := filepath.Join(a.basePath, path)
 	// Ensure the parent directory exists before opening writer
 	dir := filepath.Dir(absPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0755); err != nil { //nolint:errcheck
 		return nil, err
 	}
 	
-	return os.OpenFile(absPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	tempPath := absPath + ".fs-tmp"
+	f, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		return nil, err
+	}
+	
+	return &atomicFileWriter{
+		f:        f,
+		tempPath: tempPath,
+		destPath: absPath,
+	}, nil
+}
+
+func (a *LocalDiskAdapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	absPath := filepath.Join(a.basePath, path)
+	return os.Chtimes(absPath, mtime, mtime)
 }
 
 func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {

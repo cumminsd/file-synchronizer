@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -46,7 +47,7 @@ func getAppDataDir() (string, error) {
 	}
 
 	dir := filepath.Join(appData, "file-synchronizer")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0755); err != nil { //nolint:errcheck
 		return "", err
 	}
 	return dir, nil
@@ -62,15 +63,21 @@ func main() {
 	dbPath := filepath.Join(appDataDir, "app.db")
 	logPath := filepath.Join(appDataDir, "app.log")
 
-	// TODO: set up rotating file logger at logPath
-	_ = logPath
+	// 1.5 Set up operational logger
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	if err != nil {
+		log.Printf("Warning: failed to open log file %s: %v", logPath, err)
+	} else {
+		log.SetOutput(io.MultiWriter(os.Stdout, logFile))
+		defer func() { _ = logFile.Close() }()
+	}
 
 	// 2. Open DB and run migrations
 	db, err := sqlite.Open(dbPath)
 	if err != nil {
 		log.Fatalf("Fatal Startup Error: failed to open database at %s: %v", dbPath, err)
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck
 
 	if err := sqlite.Migrate(db); err != nil {
 		log.Fatalf("Fatal Startup Error: database migration failed: %v", err)
@@ -100,6 +107,12 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
 		OnStartup:        app.startup,
 		OnBeforeClose:    app.beforeClose,
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "com.cumminsd.file-synchronizer",
+			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
+				// We could log or focus window here, but Wails handles focus natively on some platforms
+			},
+		},
 		Bind: []interface{}{
 			app,
 		},

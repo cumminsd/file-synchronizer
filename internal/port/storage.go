@@ -26,6 +26,7 @@ type StoragePort interface {
 	Stat(ctx context.Context, path string) (Entry, error)
 	OpenReader(ctx context.Context, path string) (io.ReadCloser, error)
 	OpenWriter(ctx context.Context, path string) (io.WriteCloser, error)
+	SetModTime(ctx context.Context, path string, mtime time.Time) error
 	DeleteFile(ctx context.Context, path string) error
 }
 

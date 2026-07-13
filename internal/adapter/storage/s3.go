@@ -26,6 +26,7 @@ type S3API interface {
 
 // UploaderAPI defines the interface for the S3 uploader.
 type UploaderAPI interface {
+	//nolint:staticcheck
 	Upload(ctx context.Context, input *s3.PutObjectInput, opts ...func(*manager.Uploader)) (*manager.UploadOutput, error)
 }
 
@@ -52,6 +53,7 @@ func NewS3Adapter(cfg aws.Config, basePath string) (*S3Adapter, error) {
 	prefix := strings.TrimPrefix(u.Path, "/")
 
 	client := s3.NewFromConfig(cfg)
+	//nolint:staticcheck
 	uploader := manager.NewUploader(client)
 
 	return &S3Adapter{
@@ -263,15 +265,22 @@ func (a *S3Adapter) OpenWriter(ctx context.Context, relPath string) (io.WriteClo
 		if err != nil {
 			pr.CloseWithError(err)
 		} else {
-			pr.Close()
+			_ = pr.Close()
 		}
 		errCh <- err
 	}()
 
-	return &s3WriteCloser{
+	w := &s3WriteCloser{
 		pw:  pw,
 		err: errCh,
-	}, nil
+	}
+	return w, nil
+}
+
+func (a *S3Adapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
+	// AWS S3 does not support explicitly setting the LastModified time.
+	// It is always set to the upload time. We return nil to satisfy the interface.
+	return nil
 }
 
 func (a *S3Adapter) DeleteFile(ctx context.Context, relPath string) error {

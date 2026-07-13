@@ -9,6 +9,7 @@
 
   let logRetention = 50;
   let deletionThreshold = 25;
+  let transferRetries = 3;
 
   $: if (show) {
     loadSettings();
@@ -21,6 +22,9 @@
       
       const threshold = await GetSetting('app.deletionThreshold');
       if (threshold) deletionThreshold = parseInt(threshold, 10);
+
+      const retries = await GetSetting('app.transferRetries');
+      if (retries) transferRetries = parseInt(retries, 10);
     } catch (err) {
       console.error("Failed to load settings:", err);
     }
@@ -30,6 +34,7 @@
     try {
       await SetSetting('app.logRetention', logRetention.toString());
       await SetSetting('app.deletionThreshold', deletionThreshold.toString());
+      await SetSetting('app.transferRetries', transferRetries.toString());
       
       dispatch('save');
     } catch (err) {
@@ -85,6 +90,25 @@
           </div>
           <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
             Require extra confirmation if a sync run will delete more than this percentage of the destination's files.
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top: 16px;">
+          <label for="transfer-retries">Network Transfer Retries</label>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input 
+              id="transfer-retries" 
+              type="number" 
+              class="text-input" 
+              bind:value={transferRetries} 
+              min="0" 
+              max="20"
+              style="width: 100px;"
+            />
+            <span style="color: var(--text-secondary); font-size: 14px;">retries on failure</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+            Number of times to retry a failed file transfer (useful for unreliable network drives).
           </div>
         </div>
       </div>

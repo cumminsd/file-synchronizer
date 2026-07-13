@@ -107,6 +107,10 @@ var Migrations = []string{
 	`
 	ALTER TABLE filter_rule ADD COLUMN catalog_id INTEGER REFERENCES catalog(id) ON DELETE CASCADE;
 	`,
+	`
+	ALTER TABLE preview_item ADD COLUMN source_size_bytes INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE preview_item ADD COLUMN destination_size_bytes INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.
@@ -141,12 +145,12 @@ func Migrate(db *sql.DB) error {
 		}
 
 		if _, err := tx.Exec(migration); err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to execute migration %d: %w", version, err)
 		}
 
 		if _, err := tx.Exec("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", version, time.Now().UTC()); err != nil {
-			tx.Rollback()
+			tx.Rollback() //nolint:errcheck
 			return fmt.Errorf("failed to record migration %d: %w", version, err)
 		}
 

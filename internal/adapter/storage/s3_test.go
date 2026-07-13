@@ -54,6 +54,7 @@ type mockUploader struct {
 	uploadFn func(*s3.PutObjectInput) (*manager.UploadOutput, error)
 }
 
+//nolint:staticcheck
 func (m *mockUploader) Upload(ctx context.Context, input *s3.PutObjectInput, opts ...func(*manager.Uploader)) (*manager.UploadOutput, error) {
 	if m.uploadFn != nil {
 		return m.uploadFn(input)

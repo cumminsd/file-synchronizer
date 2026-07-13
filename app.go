@@ -18,13 +18,7 @@ import (
 )
 
 // previewSession holds the memory state for an active scan
-type previewSession struct {
-	CatalogID int64
-	Mapping   port.Mapping
-	Items     []port.PreviewItem
-	Source    port.StoragePort
-	Dest      port.StoragePort
-}
+
 
 // App struct
 type App struct {
@@ -136,7 +130,12 @@ type PreviewItemDTO struct {
 	Status         string `json:"status"`
 	ProposedAction string `json:"proposed_action"`
 	ChosenAction   string `json:"chosen_action"`
-	SizeBytes      int64  `json:"size_bytes"`
+	SizeBytes            int64      `json:"size_bytes"`
+	SourceSizeBytes      int64      `json:"source_size_bytes"`
+	DestinationSizeBytes int64      `json:"destination_size_bytes"`
+	SourceModified       *time.Time `json:"source_modified"`
+	DestinationModified  *time.Time `json:"destination_modified"`
+	Detail               string     `json:"detail"`
 }
 
 type SyncLogDTO struct {
@@ -290,7 +289,7 @@ func (a *App) getCredentials(mappingID int64, side string) map[string]string {
 	val, err := a.secretStore.Fetch(fmt.Sprintf("mapping_%d_%s", mappingID, side))
 	if err == nil && val != "" {
 		var creds map[string]string
-		json.Unmarshal([]byte(val), &creds)
+		_ = json.Unmarshal([]byte(val), &creds)
 		return creds
 	}
 	return nil
@@ -323,7 +322,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 
 	// Handle Credentials
 	saveCreds := func(side string, newCreds map[string]string) {
-		if newCreds == nil || len(newCreds) == 0 {
+		if len(newCreds) == 0 {
 			return
 		}
 		// Merge with existing
@@ -335,7 +334,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 			}
 		}
 		b, _ := json.Marshal(newCreds)
-		a.secretStore.Store(fmt.Sprintf("mapping_%d_%s", dto.ID, side), string(b))
+		_ = a.secretStore.Store(fmt.Sprintf("mapping_%d_%s", dto.ID, side), string(b))
 	}
 
 	saveCreds("source", dto.SourceCredentials)
@@ -367,6 +366,18 @@ func (a *App) DeleteMapping(id int64) error {
 
 // RunScan runs a dry run scan to generate a preview. session by scanning the mapping
 func (a *App) RunScan(catalogID int64) (string, error) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.syncMu.Lock()
+	a.syncCancel = cancel
+	a.syncMu.Unlock()
+
+	defer func() {
+		a.syncMu.Lock()
+		a.syncCancel = nil
+		a.syncMu.Unlock()
+		cancel()
+	}()
+
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)
 	if err != nil {
 		return "", fmt.Errorf("failed to get mappings: %v", err)
@@ -401,7 +412,32 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
 		allFilters := append(catalogFilters, mappingFilters...)
 
-		items, err := a.syncEngine.Scan(a.ctx, source, dest, mapping, allFilters, syncMode)
+		opts := port.ScanOptions{
+			OnProgress: func(sourceCount int, destCount int, phase string, totalComparisons int, srcCompleted int, dstCompleted int) {
+				if !a.isTest {
+					runtime.EventsEmit(a.ctx, "scan-progress", map[string]interface{}{
+						"sourceCount":          sourceCount,
+						"destCount":            destCount,
+						"phase":                phase,
+						"totalComparisons":     totalComparisons,
+						"srcCompleted":         srcCompleted,
+						"dstCompleted":         dstCompleted,
+					})
+				}
+			},
+			OnHashing: func(side string, path string, bytesProcessed int64, totalBytes int64) {
+				if !a.isTest {
+					runtime.EventsEmit(a.ctx, "scan-hashing", map[string]interface{}{
+						"side":           side,
+						"path":           path,
+						"bytesProcessed": bytesProcessed,
+						"totalBytes":     totalBytes,
+					})
+				}
+			},
+		}
+
+		items, err := a.syncEngine.Scan(ctx, source, dest, mapping, allFilters, syncMode, opts)
 		if err != nil {
 			return "", fmt.Errorf("scan failed for mapping %d: %v", mapping.ID, err)
 		}
@@ -415,7 +451,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		allItems[i].PreviewID = sessionID
 	}
 
-	if err := a.statePort.SavePreviewItems(allItems); err != nil {
+	if err := a.statePort.SavePreviewItems(allItems); err != nil { //nolint:errcheck
 		return "", fmt.Errorf("failed to save preview items: %v", err)
 	}
 
@@ -470,13 +506,18 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 		}
 
 		dtos = append(dtos, PreviewItemDTO{
-			ID:             int64(i + 1),
-			MappingName:    name,
-			RelativePath:   it.RelativePath,
-			Status:         it.Status,
-			ProposedAction: it.ProposedAction,
-			ChosenAction:   it.ChosenAction,
-			SizeBytes:      it.SizeBytes,
+			ID:                   int64(i + 1),
+			MappingName:          name,
+			RelativePath:         it.RelativePath,
+			Status:               it.Status,
+			ProposedAction:       it.ProposedAction,
+			ChosenAction:         it.ChosenAction,
+			SizeBytes:            it.SizeBytes,
+			SourceSizeBytes:      it.SourceSizeBytes,
+			DestinationSizeBytes: it.DestinationSizeBytes,
+			SourceModified:       it.SourceModified,
+			DestinationModified:  it.DestinationModified,
+			Detail:               it.Detail,
 		})
 	}
 	return dtos, nil
@@ -534,7 +575,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 	var bytesDeleted int64 = 0
 
 	filesScanned := len(items)
-	var totalItems int = 0
+	totalItems := 0
 	var totalBytes int64 = 0
 
 	// Pre-calculate totals for items that will actually be processed
@@ -578,7 +619,8 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 			entry.Detail = "(DRY RUN) " + entry.Detail
 			// Simulate realistic file processing time for UI
 			delay := 5 * time.Millisecond
-			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+			switch item.ChosenAction {
+			case "copy_to_dest", "copy_to_source":
 				// Base delay + 50ms per MB (max 1s)
 				mb := float64(item.SizeBytes) / (1024 * 1024)
 				calcDelay := 10 + int(mb*50)
@@ -586,7 +628,7 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 					calcDelay = 1000
 				}
 				delay = time.Duration(calcDelay) * time.Millisecond
-			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			case "delete_dest", "delete_source":
 				delay = 20 * time.Millisecond
 			}
 			// 10x faster for dry run testing
@@ -596,10 +638,11 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		_ = a.logPort.WriteLogEntry(entry)
 
 		if execErr == nil {
-			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+			switch item.ChosenAction {
+			case "copy_to_dest", "copy_to_source":
 				filesCopied++
 				bytesCopied += item.SizeBytes
-			} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+			case "delete_dest", "delete_source":
 				filesDeleted++
 				bytesDeleted += item.SizeBytes
 			}
@@ -620,9 +663,52 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		}
 	}
 
+	var lastEmit time.Time
+
+	chunkProgressCallback := func(item port.PreviewItem, bytesCopied int64) {
+		if !a.isTest {
+			now := time.Now()
+			// Throttle events to max 20 times per second to prevent Wails IPC flooding
+			if now.Sub(lastEmit) < 50*time.Millisecond && bytesCopied < item.SizeBytes {
+				return
+			}
+			lastEmit = now
+
+			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+				"processed_items": processedItems + 1,
+				"total_items":     totalItems,
+				"processed_bytes": processedBytes + bytesCopied,
+				"total_bytes":     totalBytes,
+				"current_file":    item.RelativePath,
+				"current_file_size": item.SizeBytes,
+				"current_file_processed_bytes": bytesCopied,
+				"action":          item.ChosenAction,
+				"error":           "",
+			})
+		}
+	}
+
+	itemStartCallback := func(item port.PreviewItem) {
+		if !a.isTest {
+			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+				"processed_items": processedItems + 1,
+				"total_items":     totalItems,
+				"processed_bytes": processedBytes,
+				"total_bytes":     totalBytes,
+				"current_file":    item.RelativePath,
+				"current_file_size": item.SizeBytes,
+				"current_file_processed_bytes": 0,
+				"action":          item.ChosenAction,
+				"error":           "",
+			})
+		}
+	}
+
 	opts := port.ExecuteOptions{
-		DryRun:     dryRun,
-		OnProgress: progressCallback,
+		DryRun:          dryRun,
+		OnItemStart:     itemStartCallback,
+		OnProgress:      progressCallback,
+		OnChunkProgress: chunkProgressCallback,
 	}
 
 	// Group items by MappingID
@@ -790,16 +876,16 @@ func (a *App) ExportSyncLogCSV(syncLogID int64) error {
 	if err != nil {
 		return fmt.Errorf("failed to create file: %v", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	writer := csv.NewWriter(file)
 	defer writer.Flush()
 
 	// Write header
-	writer.Write([]string{"Timestamp", "Action", "Was Conflict", "File Path", "Detail"})
+	_ = writer.Write([]string{"Timestamp", "Action", "Was Conflict", "File Path", "Detail"})
 
 	for _, e := range entries {
-		writer.Write([]string{
+		_ = writer.Write([]string{
 			e.Timestamp.Format(time.RFC3339),
 			e.Action,
 			fmt.Sprintf("%t", e.WasConflict),

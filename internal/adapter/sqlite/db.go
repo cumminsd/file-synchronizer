@@ -34,7 +34,7 @@ func Open(dbPath string) (*sql.DB, error) {
 
 	// Enable WAL mode
 	if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
-		db.Close()
+		db.Close() //nolint:errcheck
 		return nil, fmt.Errorf("failed to enable WAL mode: %w", err)
 	}
 

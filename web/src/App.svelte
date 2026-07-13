@@ -3,7 +3,7 @@
   import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle } from 'lucide-svelte';
+  import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle, Info } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
   import MappingModal from './MappingModal.svelte';
   import SettingsModal from './SettingsModal.svelte';
@@ -11,9 +11,11 @@
   import AlertModal from './AlertModal.svelte';
   import SyncProgressModal from './SyncProgressModal.svelte';
   import SyncSummaryModal from './SyncSummaryModal.svelte';
+  import ScanProgressModal from './ScanProgressModal.svelte';
   import HelpModal from './HelpModal.svelte';
   import HistoryModal from './HistoryModal.svelte';
   import LogViewerModal from './LogViewerModal.svelte';
+  import FileDetailsModal from './FileDetailsModal.svelte';
   import './style.css';
 
   let catalogs = [];
@@ -23,16 +25,19 @@
   
   let isScanning = false;
   let isSyncing = false;
+  let isCanceling = false;
   let syncComplete = false;
   let syncProgress = null;
   let syncSummary = null;
   let showSummaryModal = false;
+  let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
   
   // Scan Results Filters
   let searchQuery = '';
   let statusFilter = 'changed';
 
   $: lowerSearchQuery = searchQuery.toLowerCase();
+  $: updateStateCount = scanResults.filter(i => i.chosen_action === 'update_state').length;
   $: filteredResults = scanResults.filter(item => {
     let matchesStatus = true;
     if (statusFilter === 'changed') {
@@ -135,6 +140,8 @@
   let currentLogId = null;
 
   let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
+  let showDetailsModal = false;
+  let selectedFileDetail = null;
   let alertDialog = { show: false, title: '', message: '' };
 
   function promptConfirm(title, message, isDanger = true) {
@@ -188,14 +195,46 @@
     // Load catalogs
     await loadCatalogs();
 
-    // Listen for sync progress events
     EventsOn("sync_progress", (data) => {
       syncProgress = data;
+    });
+    EventsOn("scan-progress", (data) => {
+      if (data.phase === 'scanning' || data.phase === 'comparing') {
+        scanProgress = { 
+          ...scanProgress, 
+          ...data, 
+          srcHashingPath: '', srcHashingProcessed: 0, srcHashingTotal: 0,
+          dstHashingPath: '', dstHashingProcessed: 0, dstHashingTotal: 0
+        };
+      } else {
+        scanProgress = { ...scanProgress, ...data };
+      }
+    });
+    EventsOn("scan-hashing", (data) => {
+      if (data.side === 'source') {
+        scanProgress = { 
+          ...scanProgress, 
+          phase: 'hashing',
+          srcHashingPath: data.path,
+          srcHashingProcessed: data.bytesProcessed,
+          srcHashingTotal: data.totalBytes
+        };
+      } else {
+        scanProgress = { 
+          ...scanProgress, 
+          phase: 'hashing',
+          dstHashingPath: data.path,
+          dstHashingProcessed: data.bytesProcessed,
+          dstHashingTotal: data.totalBytes
+        };
+      }
     });
   });
 
   onDestroy(() => {
     EventsOff("sync_progress");
+    EventsOff("scan-progress");
+    EventsOff("scan-hashing");
   });
 
   async function loadCatalogs() {
@@ -286,6 +325,7 @@
 
   async function startScan() {
     isScanning = true;
+    scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
     scanResults = [];
     syncComplete = false;
     currentSessionId = null;
@@ -295,13 +335,18 @@
       scanResults = await GetScanResults(currentSessionId);
     } catch (e) {
       console.error(e);
-      promptAlert("Error", "Failed to start scan: " + e);
+      if (!isCanceling && !e.toString().includes("context canceled")) {
+        promptAlert("Error", "Failed to start scan: " + e);
+      }
     } finally {
       isScanning = false;
+      isCanceling = false;
     }
   }
 
   async function handleCancelSync() {
+    if (isCanceling) return;
+    isCanceling = true;
     try {
       await CancelSync();
     } catch(e) {
@@ -364,9 +409,12 @@
       currentSessionId = null;
     } catch (e) {
       console.error(e);
-      promptAlert("Error", "Failed to run sync: " + e);
+      if (!isCanceling) {
+        promptAlert("Error", "Failed to run sync: " + e);
+      }
     } finally {
       isSyncing = false;
+      isCanceling = false;
     }
   }
 
@@ -510,6 +558,7 @@
   show={isSyncing}
   data={syncProgress || {}}
   isDryRun={isDryRun}
+  isCanceling={isCanceling}
   on:cancel={handleCancelSync}
 />
 
@@ -531,6 +580,19 @@
   show={showLogViewerModal}
   logId={currentLogId}
   on:close={handleLogViewerClose}
+/>
+
+<FileDetailsModal
+  show={showDetailsModal}
+  item={selectedFileDetail}
+  on:close={() => { showDetailsModal = false; selectedFileDetail = null; }}
+/>
+
+<ScanProgressModal
+  show={isScanning}
+  data={scanProgress}
+  isCanceling={isCanceling}
+  on:cancel={handleCancelSync}
 />
 
 <div id="app">
@@ -695,6 +757,15 @@
               </button>
             </div>
           </div>
+
+          {#if updateStateCount > 0 && statusFilter === 'changed'}
+            <div style="margin: 0 0 16px 0; padding: 12px 16px; background: rgba(var(--accent-base-rgb, 59, 130, 246), 0.1); border: 1px solid var(--accent-base); border-radius: var(--radius-md); display: flex; align-items: center; gap: 12px; color: var(--text-primary); font-size: 0.85rem;">
+              <ShieldAlert size={18} style="color: var(--accent-base);" />
+              <div>
+                <strong>{updateStateCount} items</strong> were identical on both sides but missing from the database. Click <strong>Sync</strong> to update their database records instantly without copying.
+              </div>
+            </div>
+          {/if}
           
           <div style="display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;">
             <div style="background: {selectedIndices.size > 0 ? 'rgba(var(--accent-base-rgb, 59, 130, 246), 0.1)' : 'var(--bg-surface)'}; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); transition: background-color 0.2s;">
@@ -781,6 +852,14 @@
                           Ignore
                         {/if}
                       </span>
+                      <button 
+                        class="btn-icon" 
+                        title="View Details"
+                        style="padding: 4px; margin-left: 4px; color: var(--text-secondary);"
+                        on:click|stopPropagation={() => { selectedFileDetail = item; showDetailsModal = true; }}
+                      >
+                        <Info size={16} />
+                      </button>
                       {#if item.chosen_action === 'copy_to_dest'}
                         <ArrowRight size={18} color="var(--accent-base)" />
                       {:else if item.chosen_action === 'copy_to_source'}

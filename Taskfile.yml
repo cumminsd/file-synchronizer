@@ -18,12 +18,12 @@ tasks:
   dev:desktop:
     desc: Start the Wails native development server (requires GUI environment)
     cmds:
-      - wails dev -skipbindings
+      - wails dev -tags webkit2_41 -skipbindings
 
   build:
     desc: Build the production desktop binary using Wails
     cmds:
-      - wails build -skipbindings
+      - wails build -tags webkit2_41 -skipbindings
 
   run:
     desc: Build and run the production desktop binary
