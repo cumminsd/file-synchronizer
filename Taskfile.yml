@@ -25,6 +25,12 @@ tasks:
     cmds:
       - wails build -tags webkit2_41 -skipbindings
 
+  build:linux-packages:
+    desc: Build the .deb and .AppImage packages for Linux
+    deps: [build]
+    cmds:
+      - ./scripts/package-linux.sh
+
   run:
     desc: Build and run the production desktop binary
     deps: [build]

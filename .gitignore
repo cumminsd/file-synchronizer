@@ -5,3 +5,8 @@ web/node_modules/
 *.db
 *.md5
 node_modules/
+build/dist/
+build/nfpm.yaml
+build/*.desktop
+scripts/nfpm
+scripts/appimagetool-x86_64.AppImage

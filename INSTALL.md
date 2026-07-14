@@ -41,7 +41,18 @@ macOS includes a security feature called Gatekeeper that blocks apps from "Unide
 
 ## Linux
 
-Linux distributions generally do not require code signing for standalone binaries.
+Linux distributions generally do not require code signing for standalone binaries, but because the application uses your native desktop environment for its user interface, you must have the required WebKit and GTK libraries installed.
+
+### Dependencies
+
+On Debian/Ubuntu-based systems, install the required libraries:
+`sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0`
+*(Note: depending on how the binary was built or your OS version, you may need `libwebkit2gtk-4.0-37` instead).*
+
+On Fedora/RHEL-based systems:
+`sudo dnf install webkit2gtk3 gtk3`
+
+### Installation
 
 1. Extract the `.tar.gz` archive.
 2. The provided `.desktop` file can be placed in `~/.local/share/applications/` to add the app to your system launcher.

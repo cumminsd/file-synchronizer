@@ -86,6 +86,12 @@ jobs:
         run: |
           wails build -platform ${{ matrix.platform }} -tags webkit2_41
           
+          export VERSION=${GITHUB_REF#refs/tags/}
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export VERSION="${{ github.event.inputs.version }}"
+          fi
+          ./scripts/package-linux.sh "$VERSION"
+          
           # Create a clean packaging directory
           mkdir -p package-linux
           mv build/bin/synchronizer package-linux/${{ matrix.artifact_name }}
@@ -111,7 +117,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_name }}.tar.gz
+          path: |
+            ${{ matrix.artifact_name }}.tar.gz
+            build/dist/*.deb
+            build/dist/*.rpm
+            build/dist/*.AppImage
           retention-days: 1
 
       - name: Upload Artifacts (Windows)

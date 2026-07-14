@@ -66,7 +66,7 @@ func (e *SyncEngine) computeHash(ctx context.Context, storage port.StoragePort, 
 	if err != nil {
 		return "", err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	var h hash.Hash
 	switch algo {
