@@ -62,6 +62,6 @@ export function SetSetting(arg1, arg2) {
   return window['go']['main']['App']['SetSetting'](arg1, arg2);
 }
 
-export function Sync(arg1, arg2) {
-  return window['go']['main']['App']['Sync'](arg1, arg2);
+export function Sync(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Sync'](arg1, arg2, arg3);
 }

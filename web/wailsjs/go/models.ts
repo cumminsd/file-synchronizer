@@ -115,6 +115,13 @@ export namespace main {
 	    proposed_action: string;
 	    chosen_action: string;
 	    size_bytes: number;
+	    source_size_bytes: number;
+	    destination_size_bytes: number;
+	    // Go type: time
+	    source_modified?: any;
+	    // Go type: time
+	    destination_modified?: any;
+	    detail: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PreviewItemDTO(source);
@@ -129,7 +136,30 @@ export namespace main {
 	        this.proposed_action = source["proposed_action"];
 	        this.chosen_action = source["chosen_action"];
 	        this.size_bytes = source["size_bytes"];
+	        this.source_size_bytes = source["source_size_bytes"];
+	        this.destination_size_bytes = source["destination_size_bytes"];
+	        this.source_modified = this.convertValues(source["source_modified"], null);
+	        this.destination_modified = this.convertValues(source["destination_modified"], null);
+	        this.detail = source["detail"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SyncLogDTO {
 	    id: number;

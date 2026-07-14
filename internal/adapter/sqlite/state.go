@@ -393,7 +393,7 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
 	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
 	          FROM preview_item WHERE preview_id = ? 
-	          ORDER BY relative_path ASC LIMIT ? OFFSET ?`
+	          ORDER BY mapping_id ASC, relative_path ASC LIMIT ? OFFSET ?`
 	rows, err := a.db.Query(query, previewID, limit, offset)
 	if err != nil {
 		return nil, err

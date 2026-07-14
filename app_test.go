@@ -105,7 +105,7 @@ func TestApp_RunScanAndSync(t *testing.T) {
 	}
 
 	// 3. Sync Dry Run
-	summary, err := app.Sync(sessionID, true) //nolint:errcheck
+	summary, err := app.Sync(sessionID, true, nil) //nolint:errcheck
 	if err != nil {
 		t.Fatalf("Sync (dry run) failed: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 	os.WriteFile(filepath.Join(sourcePath, "test.txt"), []byte("v1"), 0644) //nolint:errcheck
 	
 	sessionID, _ := app.RunScan(catID)
-	app.Sync(sessionID, false) //nolint:errcheck
+	app.Sync(sessionID, false, nil) //nolint:errcheck
 
 	// Modify file in BOTH source and dest to trigger a conflict.
 	// Use different sizes so size_and_date mode detects the difference.
@@ -247,7 +247,7 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 	statePort.SavePreviewItems(items) //nolint:errcheck
 	
 	// Execute the sync
-	summary, err := app.Sync(sessionID, false) //nolint:errcheck
+	summary, err := app.Sync(sessionID, false, nil) //nolint:errcheck
 	if err != nil {
 		t.Fatalf("Sync failed: %v", err)
 	}

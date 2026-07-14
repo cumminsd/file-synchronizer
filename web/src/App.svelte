@@ -30,7 +30,7 @@
   let syncProgress = null;
   let syncSummary = null;
   let showSummaryModal = false;
-  let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
+  let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning', mappingIndex: 1, totalMappings: 1, mappingName: '' };
   
   // Scan Results Filters
   let searchQuery = '';
@@ -325,7 +325,7 @@
 
   async function startScan() {
     isScanning = true;
-    scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning' };
+    scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning', mappingIndex: 1, totalMappings: 1, mappingName: '' };
     scanResults = [];
     syncComplete = false;
     currentSessionId = null;
@@ -393,16 +393,34 @@
     }
     
     isSyncing = true;
+    
+    const itemsToProcess = scanResults.filter(i => 
+      ['copy_to_dest', 'copy_to_source', 'delete_dest', 'delete_source'].includes(i.chosen_action)
+    );
+    const initialTotalItems = itemsToProcess.length;
+    const initialTotalBytes = itemsToProcess.reduce((sum, item) => {
+      if (item.chosen_action === 'copy_to_dest' || item.chosen_action === 'copy_to_source') {
+        return sum + (item.size_bytes || 0);
+      }
+      return sum;
+    }, 0);
+
     syncProgress = {
       processed_items: 0,
-      total_items: scanResults.length,
+      total_items: initialTotalItems,
+      processed_bytes: 0,
+      total_bytes: initialTotalBytes,
       current_file: '',
       action: '',
       error: ''
     };
     
     try {
-      syncSummary = await Sync(currentSessionId, isDryRun);
+      const overrides = {};
+      for (const item of scanResults) {
+        overrides[item.id] = item.chosen_action;
+      }
+      syncSummary = await Sync(currentSessionId, isDryRun, overrides);
       syncComplete = true;
       showSummaryModal = true;
       scanResults = [];

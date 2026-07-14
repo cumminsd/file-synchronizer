@@ -32,4 +32,4 @@ export function SelectDirectory():Promise<string>;
 
 export function SetSetting(arg1:string,arg2:string):Promise<void>;
 
-export function Sync(arg1:string,arg2:boolean):Promise<main.SyncSummary>;
+export function Sync(arg1:string,arg2:boolean,arg3:Record<number, string>):Promise<main.SyncSummary>;

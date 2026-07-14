@@ -396,7 +396,12 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	}
 	syncMode := catalog.SyncMode
 
-	for _, mapping := range mappings {
+	var prevSourceCount, prevDestCount int
+	var prevTotalComparisons, prevSrcCompleted, prevDstCompleted int
+
+	totalMappings := len(mappings)
+
+	for i, mapping := range mappings {
 		srcCreds := a.getCredentials(mapping.ID, "source")
 		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath, srcCreds)
 		if err != nil {
@@ -412,16 +417,28 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		mappingFilters, _ := a.statePort.GetFiltersForMapping(mapping.ID)
 		allFilters := append(catalogFilters, mappingFilters...)
 
+		var currentSourceCount, currentDestCount int
+		var currentTotalComparisons, currentSrcCompleted, currentDstCompleted int
+
 		opts := port.ScanOptions{
 			OnProgress: func(sourceCount int, destCount int, phase string, totalComparisons int, srcCompleted int, dstCompleted int) {
+				currentSourceCount = sourceCount
+				currentDestCount = destCount
+				currentTotalComparisons = totalComparisons
+				currentSrcCompleted = srcCompleted
+				currentDstCompleted = dstCompleted
+
 				if !a.isTest {
 					runtime.EventsEmit(a.ctx, "scan-progress", map[string]interface{}{
-						"sourceCount":          sourceCount,
-						"destCount":            destCount,
+						"sourceCount":          prevSourceCount + sourceCount,
+						"destCount":            prevDestCount + destCount,
 						"phase":                phase,
-						"totalComparisons":     totalComparisons,
-						"srcCompleted":         srcCompleted,
-						"dstCompleted":         dstCompleted,
+						"totalComparisons":     prevTotalComparisons + totalComparisons,
+						"srcCompleted":         prevSrcCompleted + srcCompleted,
+						"dstCompleted":         prevDstCompleted + dstCompleted,
+						"mappingName":          mapping.Name,
+						"mappingIndex":         i + 1,
+						"totalMappings":        totalMappings,
 					})
 				}
 			},
@@ -441,6 +458,12 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("scan failed for mapping %d: %v", mapping.ID, err)
 		}
+
+		prevSourceCount += currentSourceCount
+		prevDestCount += currentDestCount
+		prevTotalComparisons += currentTotalComparisons
+		prevSrcCompleted += currentSrcCompleted
+		prevDstCompleted += currentDstCompleted
 
 		allItems = append(allItems, items...)
 	}
@@ -541,11 +564,20 @@ type SyncSummary struct {
 }
 
 // Sync executes the sync plan
-func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
+func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string) (*SyncSummary, error) {
 	// Fetch all items for the sync
 	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000000)
 	if err != nil || len(items) == 0 {
 		return nil, fmt.Errorf("preview session not found or empty")
+	}
+
+	// Apply UI modifications
+	if chosenActions != nil {
+		for i := range items {
+			if action, ok := chosenActions[int64(i+1)]; ok {
+				items[i].ChosenAction = action
+			}
+		}
 	}
 
 	mappingID := items[0].MappingID
@@ -583,7 +615,9 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" ||
 			it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
 			totalItems++
-			totalBytes += it.SizeBytes
+			if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" {
+				totalBytes += it.SizeBytes
+			}
 		}
 	}
 
@@ -594,7 +628,9 @@ func (a *App) Sync(previewID string, dryRun bool) (*SyncSummary, error) {
 		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" ||
 			item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
 			processedItems++
-			processedBytes += item.SizeBytes
+			if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" {
+				processedBytes += item.SizeBytes
+			}
 		}
 
 		// Log each item as it is processed
