@@ -117,6 +117,15 @@ var Migrations = []string{
 	`
 	ALTER TABLE mapping ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
 	`,
+	`
+	CREATE INDEX IF NOT EXISTS idx_mapping_catalog_id ON mapping(catalog_id);
+	CREATE INDEX IF NOT EXISTS idx_filter_rule_mapping_id ON filter_rule(mapping_id);
+	CREATE INDEX IF NOT EXISTS idx_filter_rule_catalog_id ON filter_rule(catalog_id);
+	CREATE INDEX IF NOT EXISTS idx_file_state_mapping_id ON file_state(mapping_id);
+	CREATE INDEX IF NOT EXISTS idx_sync_log_catalog_id ON sync_log(catalog_id);
+	CREATE INDEX IF NOT EXISTS idx_sync_log_entry_sync_log_id ON sync_log_entry(sync_log_id);
+	CREATE INDEX IF NOT EXISTS idx_preview_item_mapping_id ON preview_item(mapping_id);
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.

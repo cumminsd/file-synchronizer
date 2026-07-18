@@ -8,6 +8,7 @@
   export let confirmText = "Confirm";
   export let cancelText = "Cancel";
   export let isDanger = false;
+  export let processing = false;
 
   const dispatch = createEventDispatcher();
 
@@ -37,9 +38,9 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px;">
-        <button class="btn" on:click={handleCancel}>{cancelText}</button>
-        <button class="btn {isDanger ? 'btn-danger' : 'btn-primary'}" on:click={handleConfirm} style={isDanger ? 'background: #e81123; color: white; border: none;' : ''}>
-          {confirmText}
+        <button class="btn" on:click={handleCancel} disabled={processing}>{cancelText}</button>
+        <button class="btn {isDanger ? 'btn-danger' : 'btn-primary'}" on:click={handleConfirm} style={isDanger ? 'background: #e81123; color: white; border: none;' : ''} disabled={processing}>
+          {processing ? 'Processing...' : confirmText}
         </button>
       </div>
     </div>

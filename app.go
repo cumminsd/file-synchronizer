@@ -245,6 +245,73 @@ func (a *App) DeleteCatalog(id int64) error {
 	return a.statePort.DeleteCatalog(id)
 }
 
+// DuplicateCatalog creates a deep copy of a catalog including filters and mappings
+func (a *App) DuplicateCatalog(id int64) (CatalogDTO, error) {
+	var empty CatalogDTO
+
+	// Get original catalog
+	orig, err := a.statePort.GetCatalog(id)
+	if err != nil {
+		return empty, fmt.Errorf("failed to get catalog: %v", err)
+	}
+
+	// Create new catalog
+	newCat := *orig
+	newCat.ID = 0
+	newCat.Name = orig.Name + " (Copy)"
+	newCatID, err := a.statePort.CreateCatalog(newCat)
+	if err != nil {
+		return empty, fmt.Errorf("failed to create duplicated catalog: %v", err)
+	}
+
+	// Duplicate catalog filters
+	catFilters, _ := a.statePort.GetFiltersForCatalog(id)
+	if len(catFilters) > 0 {
+		for i := range catFilters {
+			catFilters[i].CatalogID = &newCatID
+			catFilters[i].ID = 0
+		}
+		_ = a.statePort.SaveFiltersForCatalog(newCatID, catFilters)
+	}
+
+	// Duplicate mappings and their filters
+	mappings, _ := a.statePort.GetMappingsForCatalog(id)
+	for _, m := range mappings {
+		origMapID := m.ID
+		
+		newMap := m
+		newMap.ID = 0
+		newMap.CatalogID = newCatID
+		newMapID, err := a.statePort.CreateMapping(newMap)
+		if err != nil {
+			continue // Log error?
+		}
+
+		mapFilters, _ := a.statePort.GetFiltersForMapping(origMapID)
+		if len(mapFilters) > 0 {
+			for i := range mapFilters {
+				mapFilters[i].MappingID = &newMapID
+				mapFilters[i].ID = 0
+			}
+			_ = a.statePort.SaveFiltersForMapping(newMapID, mapFilters)
+		}
+	}
+
+	// Return the new catalog DTO
+	// We just fetch it using our existing flow so it includes filters
+	catalogs, err := a.ListCatalogs()
+	if err != nil {
+		return empty, err
+	}
+	for _, c := range catalogs {
+		if c.ID == newCatID {
+			return c, nil
+		}
+	}
+
+	return empty, fmt.Errorf("duplicated catalog not found")
+}
+
 // GetMappings returns the mappings for a given catalog.
 func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 	mappings, err := a.statePort.GetMappingsForCatalog(catalogID)

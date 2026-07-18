@@ -1,7 +1,7 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
   import { 
-    ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog,
+    ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog, DuplicateCatalog,
     GetMappings, SaveMapping, DeleteMapping, ReorderMappings,
     RunScan, GetScanResults, Sync, CancelSync,
     GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV 
@@ -135,23 +135,25 @@
   
   let showCatalogModal = false;
   let editingCatalog = null;
+  let catalogModalProcessing = false;
   
   let showMappingModal = false;
   let editingMapping = null;
+  let mappingModalProcessing = false;
   let showSettingsModal = false;
   let showHelpModal = false;
   let showHistoryModal = false;
   let showLogViewerModal = false;
   let currentLogId = null;
 
-  let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null };
+  let confirmDialog = { show: false, title: '', message: '', isDanger: false, resolve: null, processing: false };
   let showDetailsModal = false;
   let selectedFileDetail = null;
   let alertDialog = { show: false, title: '', message: '' };
 
   function promptConfirm(title, message, isDanger = true) {
     return new Promise(resolve => {
-      confirmDialog = { show: true, title, message, isDanger, resolve };
+      confirmDialog = { show: true, title, message, isDanger, resolve, processing: false };
     });
   }
 
@@ -462,13 +464,20 @@
   }
 
   async function handleCatalogSave(event) {
+    catalogModalProcessing = true;
+    const cat = event.detail;
     try {
-      const savedCatalog = await SaveCatalog(event.detail);
+      const savedId = await SaveCatalog(cat);
       showCatalogModal = false;
-      await loadCatalogs(); // Refresh the list
-      selectCatalog(savedCatalog);
+      await loadCatalogs();
+      if (!selectedCatalogId || savedId !== selectedCatalogId) {
+        selectedCatalogId = savedId;
+        await loadMappings(savedId);
+      }
     } catch (err) {
       promptAlert("Error", "Failed to save catalog: " + err);
+    } finally {
+      catalogModalProcessing = false;
     }
   }
 
@@ -486,14 +495,35 @@
     if (!id) return;
     const confirmed = await promptConfirm("Delete Catalog", "Are you sure you want to delete this catalog and all its mappings? This action cannot be undone.", true);
     if (confirmed) {
+      // Optimistically close the modal and update UI
+      showCatalogModal = false;
+      if (selectedCatalogId === id) selectedCatalogId = null;
+      catalogs = catalogs.filter(c => c.id !== id);
+      
       try {
         await DeleteCatalog(id);
-        if (selectedCatalogId === id) selectedCatalogId = null;
-        showCatalogModal = false;
         await loadCatalogs();
       } catch (err) {
         promptAlert("Error", "Failed to delete catalog: " + err);
+        // Reload catalogs to revert any incorrect optimistic state
+        await loadCatalogs();
       }
+    }
+  }
+
+  async function handleDuplicateCatalog(id) {
+    if (!id) return;
+    catalogModalProcessing = true;
+    try {
+      const newCat = await DuplicateCatalog(id);
+      showCatalogModal = false;
+      await loadCatalogs();
+      selectedCatalogId = newCat.id; // Switch to the duplicated catalog
+      await loadMappings(newCat.id);
+    } catch (err) {
+      promptAlert("Error", "Failed to duplicate catalog: " + err);
+    } finally {
+      catalogModalProcessing = false;
     }
   }
 
@@ -537,12 +567,14 @@
   async function handleDeleteMapping(id) {
     const confirmed = await promptConfirm("Delete Mapping", "Are you sure you want to delete this mapping? This action cannot be undone.", true);
     if (confirmed) {
+      showMappingModal = false;
+      mappings = mappings.filter(m => m.id !== id);
       try {
         await DeleteMapping(id);
-        showMappingModal = false;
         await loadMappings(selectedCatalogId);
       } catch (err) {
         promptAlert("Error", "Failed to delete mapping: " + err);
+        await loadMappings(selectedCatalogId);
       }
     }
   }
@@ -590,9 +622,11 @@
 <CatalogModal 
   show={showCatalogModal} 
   catalog={editingCatalog} 
+  processing={catalogModalProcessing}
   on:close={() => showCatalogModal = false} 
   on:save={handleCatalogSave} 
   on:delete={(e) => handleDeleteCatalog(e.detail)}
+  on:duplicate={(e) => handleDuplicateCatalog(e.detail)}
   on:error={(e) => promptAlert("Error", e.detail)}
 />
 
@@ -622,7 +656,8 @@
   show={confirmDialog.show} 
   title={confirmDialog.title} 
   message={confirmDialog.message} 
-  isDanger={confirmDialog.isDanger} 
+  isDanger={confirmDialog.isDanger}
+  processing={confirmDialog.processing}
   on:confirm={() => handleConfirmClose(true)} 
   on:cancel={() => handleConfirmClose(false)} 
 />

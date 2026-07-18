@@ -4,6 +4,7 @@
 
   export let show = false;
   export let catalog = null;
+  export let processing = false;
 
   const dispatch = createEventDispatcher();
 
@@ -195,16 +196,21 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: space-between;">
-        <div>
+        <div style="display: flex; gap: 8px;">
           {#if formData.id !== 0}
-            <button class="btn" on:click={() => dispatch('delete', formData.id)} style="color: #e81123; border-color: rgba(232, 17, 35, 0.3);">
+            <button class="btn" on:click={() => dispatch('delete', formData.id)} style="color: #e81123; border-color: rgba(232, 17, 35, 0.3);" disabled={processing}>
               Delete Catalog
+            </button>
+            <button class="btn" on:click={() => dispatch('duplicate', formData.id)} disabled={processing}>
+              Duplicate
             </button>
           {/if}
         </div>
         <div style="display: flex; gap: 8px;">
-          <button class="btn" on:click={handleClose}>Cancel</button>
-          <button class="btn btn-primary" on:click={handleSave}>Save Catalog</button>
+          <button class="btn" on:click={handleClose} disabled={processing}>Cancel</button>
+          <button class="btn btn-primary" on:click={handleSave} disabled={processing}>
+            {processing ? 'Processing...' : 'Save Catalog'}
+          </button>
         </div>
       </div>
     </div>

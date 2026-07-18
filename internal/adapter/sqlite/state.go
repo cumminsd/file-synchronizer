@@ -61,7 +61,7 @@ func (a *StateAdapter) DeleteCatalog(id int64) error {
 
 func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
 	query := `SELECT id, name, description, sync_mode, case_sensitivity, created_at, updated_at 
-	          FROM catalog ORDER BY created_at DESC`
+	          FROM catalog ORDER BY name ASC`
 	rows, err := a.db.Query(query)
 	if err != nil {
 		return nil, err
