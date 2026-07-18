@@ -21,7 +21,7 @@ func TestFilterMatcher_ShouldDescend(t *testing.T) {
 		},
 	}
 
-	matcher := engine.NewFilterMatcher(rules)
+	matcher := engine.NewFilterMatcher(rules, "sensitive")
 
 	tests := []struct {
 		relDir   string
@@ -62,7 +62,7 @@ func TestFilterMatcher_ShouldInclude(t *testing.T) {
 		},
 	}
 
-	matcher := engine.NewFilterMatcher(rules)
+	matcher := engine.NewFilterMatcher(rules, "sensitive")
 
 	tests := []struct {
 		relFile  string

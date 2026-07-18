@@ -391,7 +391,7 @@ func (a *StateAdapter) SavePreviewItems(items []port.PreviewItem) error {
 }
 
 func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
-	query := `SELECT preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
+	query := `SELECT id, preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
 	          FROM preview_item WHERE preview_id = ? 
 	          ORDER BY mapping_id ASC, relative_path ASC LIMIT ? OFFSET ?`
 	rows, err := a.db.Query(query, previewID, limit, offset)
@@ -404,7 +404,58 @@ func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]p
 	for rows.Next() {
 		var p port.PreviewItem
 		var srcMod, dstMod *string
-		if err := rows.Scan(&p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &p.SourceSizeBytes, &p.DestinationSizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
+		if err := rows.Scan(&p.ID, &p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &p.SourceSizeBytes, &p.DestinationSizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
+			return nil, err
+		}
+		if srcMod != nil {
+			t, _ := time.Parse(time.RFC3339, *srcMod)
+			p.SourceModified = &t
+		}
+		if dstMod != nil {
+			t, _ := time.Parse(time.RFC3339, *dstMod)
+			p.DestinationModified = &t
+		}
+		items = append(items, p)
+	}
+	return items, nil
+}
+
+func (a *StateAdapter) GetMappingsInPreview(previewID string) ([]int64, error) {
+	query := `SELECT DISTINCT mapping_id FROM preview_item WHERE preview_id = ? ORDER BY mapping_id ASC`
+	rows, err := a.db.Query(query, previewID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var mappings []int64
+	for rows.Next() {
+		var mID int64
+		if err := rows.Scan(&mID); err != nil {
+			return nil, err
+		}
+		mappings = append(mappings, mID)
+	}
+	return mappings, nil
+}
+
+func (a *StateAdapter) GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]port.PreviewItem, error) {
+	query := `SELECT id, preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
+	          FROM preview_item 
+	          WHERE preview_id = ? AND mapping_id = ?
+	          ORDER BY CASE WHEN chosen_action LIKE 'delete%' THEN 1 ELSE 0 END DESC, relative_path ASC 
+	          LIMIT ? OFFSET ?`
+	rows, err := a.db.Query(query, previewID, mappingID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var items []port.PreviewItem
+	for rows.Next() {
+		var p port.PreviewItem
+		var srcMod, dstMod *string
+		if err := rows.Scan(&p.ID, &p.PreviewID, &p.MappingID, &p.RelativePath, &p.Status, &p.ProposedAction, &p.ChosenAction, &p.SizeBytes, &p.SourceSizeBytes, &p.DestinationSizeBytes, &srcMod, &dstMod, &p.Detail); err != nil {
 			return nil, err
 		}
 		if srcMod != nil {
@@ -423,6 +474,12 @@ func (a *StateAdapter) GetPreviewItems(previewID string, offset, limit int) ([]p
 func (a *StateAdapter) DeletePreview(previewID string) error {
 	query := `DELETE FROM preview_item WHERE preview_id = ?`
 	_, err := a.db.Exec(query, previewID)
+	return err
+}
+
+func (a *StateAdapter) UpdatePreviewItemAction(id int64, action string) error {
+	query := `UPDATE preview_item SET chosen_action = ? WHERE id = ?`
+	_, err := a.db.Exec(query, action, id)
 	return err
 }
 

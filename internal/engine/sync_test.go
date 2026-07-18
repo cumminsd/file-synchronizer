@@ -443,7 +443,14 @@ func (m *MockStatePort) SaveFiltersForMapping(mappingID int64, filters []port.Fi
 func (m *MockStatePort) GetFileState(mappingID int64, side string, relativePath string) (*port.FileState, error) { return nil, nil }
 func (m *MockStatePort) SaveFileState(state port.FileState) error { return nil }
 func (m *MockStatePort) SavePreviewItems(items []port.PreviewItem) error { return nil }
-func (m *MockStatePort) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) { return nil, nil }
+func (m *MockStatePort) GetPreviewItems(previewID string, offset, limit int) ([]port.PreviewItem, error) {
+	return nil, nil
+}
+func (m *MockStatePort) GetMappingsInPreview(previewID string) ([]int64, error) { return nil, nil }
+func (m *MockStatePort) GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]port.PreviewItem, error) {
+	return nil, nil
+}
+func (m *MockStatePort) UpdatePreviewItemAction(id int64, action string) error { return nil }
 func (m *MockStatePort) DeletePreview(previewID string) error { return nil }
 func (m *MockStatePort) GetSetting(key string) (string, error) { return "", nil }
 func (m *MockStatePort) SetSetting(key string, value string) error { return nil }

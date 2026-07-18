@@ -48,6 +48,7 @@ type FileState struct {
 }
 
 type PreviewItem struct {
+	ID                   int64
 	PreviewID            string
 	MappingID            int64
 	RelativePath         string
@@ -94,6 +95,9 @@ type StatePort interface {
 	// Preview management
 	SavePreviewItems(items []PreviewItem) error
 	GetPreviewItems(previewID string, offset, limit int) ([]PreviewItem, error)
+	GetMappingsInPreview(previewID string) ([]int64, error)
+	GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]PreviewItem, error)
+	UpdatePreviewItemAction(id int64, action string) error
 	DeletePreview(previewID string) error
 
 	// App Settings

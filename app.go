@@ -427,6 +427,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to get catalog: %v", err)
 	}
+
 	syncMode := catalog.SyncMode
 
 	var prevSourceCount, prevDestCount int
@@ -454,6 +455,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		var currentTotalComparisons, currentSrcCompleted, currentDstCompleted int
 
 		opts := port.ScanOptions{
+			CaseSensitivity: catalog.CaseSensitivity,
 			OnProgress: func(sourceCount int, destCount int, phase string, totalComparisons int, srcCompleted int, dstCompleted int) {
 				currentSourceCount = sourceCount
 				currentDestCount = destCount
@@ -550,7 +552,7 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 	mappingNames := make(map[int64]string)
 
 	dtos := make([]PreviewItemDTO, 0, len(items))
-	for i, it := range items {
+	for _, it := range items {
 		name, exists := mappingNames[it.MappingID]
 		if !exists {
 			if m, err := a.statePort.GetMapping(it.MappingID); err == nil {
@@ -562,7 +564,7 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 		}
 
 		dtos = append(dtos, PreviewItemDTO{
-			ID:                   int64(i + 1),
+			ID:                   it.ID,
 			MappingName:          name,
 			RelativePath:         it.RelativePath,
 			Status:               it.Status,
@@ -598,26 +600,29 @@ type SyncSummary struct {
 
 // Sync executes the sync plan
 func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string) (*SyncSummary, error) {
-	// Fetch all items for the sync
-	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000000)
-	if err != nil || len(items) == 0 {
-		return nil, fmt.Errorf("preview session not found or empty")
-	}
-
-	// Apply UI modifications
-	if chosenActions != nil {
-		for i := range items {
-			if action, ok := chosenActions[int64(i+1)]; ok {
-				items[i].ChosenAction = action
-			}
+	// Apply UI modifications directly to the database
+	for id, action := range chosenActions {
+		if err := a.statePort.UpdatePreviewItemAction(id, action); err != nil {
+			return nil, fmt.Errorf("failed to apply action override: %v", err)
 		}
 	}
 
-	mappingID := items[0].MappingID
+	// We stream the data, so we don't fetch all items. 
+	// To get the mappingID for the SyncLog (which requires a catalog_id), 
+	// we just query the first mapping involved in the preview.
+	mappingIDs, err := a.statePort.GetMappingsInPreview(previewID)
+	if err != nil || len(mappingIDs) == 0 {
+		return nil, fmt.Errorf("preview session not found or empty")
+	}
 
-	mapping, err := a.statePort.GetMapping(mappingID)
+	mapping, err := a.statePort.GetMapping(mappingIDs[0])
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve catalog id from mapping: %v", err)
+	}
+
+	catalog, err := a.statePort.GetCatalog(mapping.CatalogID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get catalog: %v", err)
 	}
 
 	// Create a SyncLog entry
@@ -639,19 +644,29 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 	var bytesCopied int64 = 0
 	var bytesDeleted int64 = 0
 
-	filesScanned := len(items)
+	filesScanned := 0 // Wait, we can count total items from DB if needed
 	totalItems := 0
 	var totalBytes int64 = 0
 
-	// Pre-calculate totals for items that will actually be processed
-	for _, it := range items {
-		if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" ||
-			it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
-			totalItems++
-			if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" {
-				totalBytes += it.SizeBytes
+	// Pre-calculate totals for items that will actually be processed from DB directly
+	// We iterate in chunks just to calculate totals
+	offset := 0
+	for {
+		items, err := a.statePort.GetPreviewItems(previewID, offset, 5000)
+		if err != nil || len(items) == 0 {
+			break
+		}
+		filesScanned += len(items)
+		for _, it := range items {
+			if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" ||
+				it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
+				totalItems++
+				if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" {
+					totalBytes += it.SizeBytes
+				}
 			}
 		}
+		offset += 5000
 	}
 
 	processedItems := 0
@@ -775,15 +790,10 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 
 	opts := port.ExecuteOptions{
 		DryRun:          dryRun,
+		CaseSensitivity: catalog.CaseSensitivity,
 		OnItemStart:     itemStartCallback,
 		OnProgress:      progressCallback,
 		OnChunkProgress: chunkProgressCallback,
-	}
-
-	// Group items by MappingID
-	itemsByMapping := make(map[int64][]port.PreviewItem)
-	for _, item := range items {
-		itemsByMapping[item.MappingID] = append(itemsByMapping[item.MappingID], item)
 	}
 
 	syncCtx, cancel := context.WithCancel(a.ctx)
@@ -793,7 +803,7 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 
 	var finalExecErr error
 
-	for mID, mappingItems := range itemsByMapping {
+	for _, mID := range mappingIDs {
 		m, mapErr := a.statePort.GetMapping(mID)
 		if mapErr != nil {
 			finalExecErr = fmt.Errorf("failed to get mapping %d: %v", mID, mapErr)
@@ -810,9 +820,28 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 		allFilters := append(catalogFilters, mappingFilters...)
 		opts.Filters = allFilters
 
-		err := a.syncEngine.Execute(syncCtx, source, dest, mappingItems, opts)
-		if err != nil {
-			finalExecErr = err
+		offset := 0
+		limit := 1000
+		for {
+			chunkItems, err := a.statePort.GetPreviewItemsByMapping(previewID, m.ID, offset, limit)
+			if err != nil {
+				finalExecErr = fmt.Errorf("failed to get preview items for mapping %d: %w", m.ID, err)
+				break
+			}
+			if len(chunkItems) == 0 {
+				break
+			}
+			
+			err = a.syncEngine.Execute(syncCtx, source, dest, chunkItems, opts)
+			if err != nil {
+				finalExecErr = err
+				break
+			}
+			
+			offset += limit
+		}
+		
+		if finalExecErr != nil {
 			break
 		}
 	}

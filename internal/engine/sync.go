@@ -97,7 +97,8 @@ func (e *SyncEngine) computeHash(ctx context.Context, storage port.StoragePort, 
 
 // Scan compares the source and destination storage and returns a list of PreviewItems
 func (e *SyncEngine) Scan(ctx context.Context, source port.StoragePort, dest port.StoragePort, mapping port.Mapping, filters []port.FilterRule, syncMode string, opts port.ScanOptions) ([]port.PreviewItem, error) {
-	matcher := NewFilterMatcher(filters)
+	caseSensitivity := opts.CaseSensitivity
+	matcher := NewFilterMatcher(filters, caseSensitivity)
 
 	srcCh, srcErrs := source.Walk(ctx, matcher.ShouldDescend)
 	dstCh, dstErrs := dest.Walk(ctx, matcher.ShouldDescend)
@@ -567,7 +568,8 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 
 	var matcher *FilterMatcher
 	if len(opts.Filters) > 0 {
-		matcher = NewFilterMatcher(opts.Filters)
+		caseSensitivity := opts.CaseSensitivity
+		matcher = NewFilterMatcher(opts.Filters, caseSensitivity)
 	}
 
 	for _, item := range items {
