@@ -9,21 +9,15 @@ tasks:
     cmds:
       - task --list
 
-  dev:ui:
-    desc: Start the Vite dev server for browser-only UI prototyping
-    dir: web
+  dev:
+    desc: Run the Fyne application directly
     cmds:
-      - npm run dev
-
-  dev:desktop:
-    desc: Start the Wails native development server (requires GUI environment)
-    cmds:
-      - wails dev -tags webkit2_41 -skipbindings
+      - go run -tags migrated_fynedo .
 
   build:
-    desc: Build the production desktop binary using Wails
+    desc: Build the production desktop binary using Go
     cmds:
-      - wails build -tags webkit2_41 -skipbindings
+      - go build -tags migrated_fynedo -ldflags="-s -w" -o build/bin/{{.BINARY_NAME}} .
 
   build:linux-packages:
     desc: Build the .deb and .AppImage packages for Linux
@@ -37,24 +31,10 @@ tasks:
     cmds:
       - ./build/bin/{{.BINARY_NAME}}
 
-  build:backend:
-    desc: Build just the Go backend binary without the Wails GUI packaging
-    cmds:
-      - go build -o build/bin/{{.BINARY_NAME}}-backend .
-
-  test:backend:
+  test:
     desc: Run backend unit tests with race detector
     cmds:
       - go test -race -v ./...
-
-  test:ui:
-    desc: Run frontend unit tests using Vitest
-    cmds:
-      - cd web && npm run test
-
-  test:
-    desc: Run all tests (backend and frontend)
-    deps: [test:backend, test:ui]
 
   lint:
     desc: Run Go linters (requires golangci-lint)

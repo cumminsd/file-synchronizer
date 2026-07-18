@@ -1,7 +1,7 @@
 package main
 
 import (
-	"embed"
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -9,17 +9,13 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"synchronizer/internal/adapter/sqlite"
 	"synchronizer/internal/adapter/storage"
 	"synchronizer/internal/adapter/secret"
 	"synchronizer/internal/engine"
+	"synchronizer/internal/controller"
+	"synchronizer/internal/ui"
 )
-
-//go:embed all:web/dist
-var assets embed.FS
 
 func getAppDataDir() (string, error) {
 	var appData string
@@ -54,6 +50,8 @@ func getAppDataDir() (string, error) {
 }
 
 func main() {
+	os.Setenv("FYNE_LOG_LEVEL", "error")
+
 	// 1. Resolve configuration paths
 	appDataDir, err := getAppDataDir()
 	if err != nil {
@@ -93,32 +91,11 @@ func main() {
 	syncEngine := engine.NewSyncEngine(statePort)
 	storageFactory := storage.NewDefaultStorageFactory()
 
-	// Create an instance of the app structure (Wails backend bridge)
-	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore)
+	// Create an instance of the app structure (backend bridge)
+	app := controller.NewApp(statePort, logPort, syncEngine, storageFactory, secretStore)
 
-	// Create application with options
-	err = wails.Run(&options.App{
-		Title:  "File Synchronizer",
-		Width:  1024,
-		Height: 768,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
-		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnBeforeClose:    app.beforeClose,
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "com.cumminsd.file-synchronizer",
-			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
-				// We could log or focus window here, but Wails handles focus natively on some platforms
-			},
-		},
-		Bind: []interface{}{
-			app,
-		},
-	})
+	ctx := context.Background()
 
-	if err != nil {
-		log.Fatal("Wails Error:", err)
-	}
+	// 5. Start the Fyne UI
+	ui.StartUI(ctx, app)
 }

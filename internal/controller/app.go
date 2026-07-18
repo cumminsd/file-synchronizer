@@ -1,4 +1,4 @@
-package main
+package controller
 
 import (
 	"context"
@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"sync"
 	"time"
 
 	"synchronizer/internal/port"
 
 	"github.com/google/uuid"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // previewSession holds the memory state for an active scan
@@ -36,6 +34,7 @@ type App struct {
 // NewApp creates a new App application struct
 func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore) *App {
 	return &App{
+		ctx:            context.Background(),
 		statePort:      state,
 		logPort:        logP,
 		syncEngine:     e,
@@ -53,46 +52,6 @@ func (a *App) CancelSync() {
 	}
 }
 
-// startup is called when the app starts
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
-
-	// Restore window size and position if available
-	wStr, _ := a.statePort.GetSetting("window.width")
-	hStr, _ := a.statePort.GetSetting("window.height")
-	xStr, _ := a.statePort.GetSetting("window.x")
-	yStr, _ := a.statePort.GetSetting("window.y")
-
-	if w, err := strconv.Atoi(wStr); err == nil {
-		if h, err := strconv.Atoi(hStr); err == nil {
-			runtime.WindowSetSize(ctx, w, h)
-		}
-	}
-	if x, err := strconv.Atoi(xStr); err == nil {
-		if y, err := strconv.Atoi(yStr); err == nil {
-			// Workaround: Linux/GTK window managers misinterpret WindowSetPosition,
-			// causing window drift. We skip restoring position on Linux to let the WM handle it.
-			if runtime.Environment(ctx).Platform != "linux" {
-				runtime.WindowSetPosition(ctx, x, y)
-			}
-		}
-	}
-}
-
-// beforeClose is called when the application is about to quit.
-// We use this to save the window size and position.
-func (a *App) beforeClose(ctx context.Context) bool {
-	// Save window size and position
-	w, h := runtime.WindowGetSize(ctx)
-	x, y := runtime.WindowGetPosition(ctx)
-
-	_ = a.statePort.SetSetting("window.width", strconv.Itoa(w))
-	_ = a.statePort.SetSetting("window.height", strconv.Itoa(h))
-	_ = a.statePort.SetSetting("window.x", strconv.Itoa(x))
-	_ = a.statePort.SetSetting("window.y", strconv.Itoa(y))
-
-	return false // returning false means "allow close"
-}
 
 type CatalogDTO struct {
 	ID              int64           `json:"id"`
@@ -365,7 +324,7 @@ func (a *App) DeleteMapping(id int64) error {
 }
 
 // RunScan runs a dry run scan to generate a preview. session by scanning the mapping
-func (a *App) RunScan(catalogID int64) (string, error) {
+func (a *App) RunScan(catalogID int64, progressCb func(src, dest int)) (string, error) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.syncMu.Lock()
 	a.syncCancel = cancel
@@ -399,9 +358,7 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	var prevSourceCount, prevDestCount int
 	var prevTotalComparisons, prevSrcCompleted, prevDstCompleted int
 
-	totalMappings := len(mappings)
-
-	for i, mapping := range mappings {
+	for _, mapping := range mappings {
 		srcCreds := a.getCredentials(mapping.ID, "source")
 		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath, srcCreds)
 		if err != nil {
@@ -428,28 +385,13 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 				currentSrcCompleted = srcCompleted
 				currentDstCompleted = dstCompleted
 
-				if !a.isTest {
-					runtime.EventsEmit(a.ctx, "scan-progress", map[string]interface{}{
-						"sourceCount":          prevSourceCount + sourceCount,
-						"destCount":            prevDestCount + destCount,
-						"phase":                phase,
-						"totalComparisons":     prevTotalComparisons + totalComparisons,
-						"srcCompleted":         prevSrcCompleted + srcCompleted,
-						"dstCompleted":         prevDstCompleted + dstCompleted,
-						"mappingName":          mapping.Name,
-						"mappingIndex":         i + 1,
-						"totalMappings":        totalMappings,
-					})
+				if progressCb != nil {
+					progressCb(currentSourceCount, currentDestCount)
 				}
 			},
 			OnHashing: func(side string, path string, bytesProcessed int64, totalBytes int64) {
 				if !a.isTest {
-					runtime.EventsEmit(a.ctx, "scan-hashing", map[string]interface{}{
-						"side":           side,
-						"path":           path,
-						"bytesProcessed": bytesProcessed,
-						"totalBytes":     totalBytes,
-					})
+					// TODO: Fyne Event Emit
 				}
 			},
 		}
@@ -481,18 +423,6 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	return sessionID, nil
 }
 
-// SelectDirectory opens a native OS folder picker dialog and returns the selected path.
-// It returns an empty string if the user cancels.
-func (a *App) SelectDirectory() (string, error) {
-	opts := runtime.OpenDialogOptions{
-		Title: "Select Folder",
-	}
-	path, err := runtime.OpenDirectoryDialog(a.ctx, opts)
-	if err != nil {
-		return "", fmt.Errorf("failed to open directory dialog: %v", err)
-	}
-	return path, nil
-}
 
 // GetSetting retrieves an application setting from the database.
 func (a *App) GetSetting(key string) (string, error) {
@@ -546,6 +476,18 @@ func (a *App) GetScanResults(previewID string) ([]PreviewItemDTO, error) {
 	return dtos, nil
 }
 
+type SyncProgress struct {
+	ProcessedItems          int
+	TotalItems              int
+	ProcessedBytes          int64
+	TotalBytes              int64
+	CurrentFile             string
+	CurrentFileSize         int64
+	CurrentFileProcessedBytes int64
+	Action                  string
+	Error                   string
+}
+
 type SyncSummary struct {
 	FilesCopied      int    `json:"files_copied"`
 	FilesDeleted     int    `json:"files_deleted"`
@@ -564,7 +506,7 @@ type SyncSummary struct {
 }
 
 // Sync executes the sync plan
-func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string) (*SyncSummary, error) {
+func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string, progressCb func(SyncProgress)) (*SyncSummary, error) {
 	// Fetch all items for the sync
 	items, err := a.statePort.GetPreviewItems(previewID, 0, 1000000)
 	if err != nil || len(items) == 0 {
@@ -635,10 +577,8 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 
 		// Log each item as it is processed
 		detail := "success"
-		errorStr := ""
 		if execErr != nil {
 			detail = execErr.Error()
-			errorStr = execErr.Error()
 		}
 
 		entry := port.SyncLogEntry{
@@ -686,56 +626,60 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 			filesErrored++
 		}
 
-		if !a.isTest {
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems,
-				"total_items":     totalItems,
-				"processed_bytes": processedBytes,
-				"total_bytes":     totalBytes,
-				"current_file":    item.RelativePath,
-				"action":          item.ChosenAction,
-				"error":           errorStr,
+		if progressCb != nil {
+			errStr := ""
+			if execErr != nil {
+				errStr = detail
+			}
+			progressCb(SyncProgress{
+				ProcessedItems: processedItems,
+				TotalItems: totalItems,
+				ProcessedBytes: processedBytes,
+				TotalBytes: totalBytes,
+				CurrentFile: item.RelativePath,
+				CurrentFileSize: item.SizeBytes,
+				CurrentFileProcessedBytes: item.SizeBytes,
+				Action: item.ChosenAction,
+				Error: errStr,
 			})
 		}
 	}
 
 	var lastEmit time.Time
 
-	chunkProgressCallback := func(item port.PreviewItem, bytesCopied int64) {
-		if !a.isTest {
+	chunkProgressCallback := func(item port.PreviewItem, chunkBytesCopied int64) {
+		if progressCb != nil {
 			now := time.Now()
-			// Throttle events to max 20 times per second to prevent Wails IPC flooding
-			if now.Sub(lastEmit) < 50*time.Millisecond && bytesCopied < item.SizeBytes {
+			// Throttle events to max 50 times per second
+			if now.Sub(lastEmit) < 50*time.Millisecond && chunkBytesCopied < item.SizeBytes {
 				return
 			}
 			lastEmit = now
 
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems + 1,
-				"total_items":     totalItems,
-				"processed_bytes": processedBytes + bytesCopied,
-				"total_bytes":     totalBytes,
-				"current_file":    item.RelativePath,
-				"current_file_size": item.SizeBytes,
-				"current_file_processed_bytes": bytesCopied,
-				"action":          item.ChosenAction,
-				"error":           "",
+			progressCb(SyncProgress{
+				ProcessedItems: processedItems,
+				TotalItems: totalItems,
+				ProcessedBytes: processedBytes + chunkBytesCopied,
+				TotalBytes: totalBytes,
+				CurrentFile: item.RelativePath,
+				CurrentFileSize: item.SizeBytes,
+				CurrentFileProcessedBytes: chunkBytesCopied,
+				Action: item.ChosenAction,
 			})
 		}
 	}
 
 	itemStartCallback := func(item port.PreviewItem) {
-		if !a.isTest {
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems + 1,
-				"total_items":     totalItems,
-				"processed_bytes": processedBytes,
-				"total_bytes":     totalBytes,
-				"current_file":    item.RelativePath,
-				"current_file_size": item.SizeBytes,
-				"current_file_processed_bytes": 0,
-				"action":          item.ChosenAction,
-				"error":           "",
+		if progressCb != nil {
+			progressCb(SyncProgress{
+				ProcessedItems: processedItems,
+				TotalItems: totalItems,
+				ProcessedBytes: processedBytes,
+				TotalBytes: totalBytes,
+				CurrentFile: item.RelativePath,
+				CurrentFileSize: item.SizeBytes,
+				CurrentFileProcessedBytes: 0,
+				Action: item.ChosenAction,
 			})
 		}
 	}
@@ -887,18 +831,7 @@ func (a *App) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]SyncLogEn
 }
 
 // ExportSyncLogCSV exports the entire log to a user-selected CSV file
-func (a *App) ExportSyncLogCSV(syncLogID int64) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Export Sync Log",
-		DefaultFilename: fmt.Sprintf("synclog_%d.csv", syncLogID),
-		Filters: []runtime.FileFilter{
-			{DisplayName: "CSV Files", Pattern: "*.csv"},
-		},
-	})
-
-	if err != nil {
-		return fmt.Errorf("failed to open save dialog: %v", err)
-	}
+func (a *App) ExportSyncLogCSV(syncLogID int64, filePath string) error {
 	if filePath == "" {
 		return nil // User cancelled
 	}

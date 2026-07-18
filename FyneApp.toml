@@ -1,0 +1,8 @@
+[Details]
+Name = "File Synchronizer"
+ID = "com.github.file-synchronizer"
+Version = "1.0.0"
+Build = 1
+
+[Migrations]
+fyneDo = true
