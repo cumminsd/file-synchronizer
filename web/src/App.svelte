@@ -1,6 +1,6 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping } from '../wailsjs/go/main/App.js';
+  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle, Info } from 'lucide-svelte';
@@ -323,6 +323,10 @@
     }
   }
 
+  $: itemsToProcessCount = scanResults ? scanResults.filter(i => 
+    ['copy_to_dest', 'copy_to_source', 'delete_dest', 'delete_source'].includes(i.chosen_action)
+  ).length : 0;
+
   async function startScan() {
     isScanning = true;
     scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning', mappingIndex: 1, totalMappings: 1, mappingName: '' };
@@ -498,6 +502,20 @@
       await loadMappings(selectedCatalogId);
     } catch (err) {
       promptAlert("Error", "Failed to save mapping: " + err);
+    }
+  }
+
+  async function toggleMappingActive(mapping, isActive) {
+    try {
+      mapping.is_active = isActive;
+      await SaveMapping(mapping);
+      scanResults = [];
+      currentSessionId = null;
+      mappings = mappings; // trigger reactivity
+    } catch (e) {
+      promptAlert("Error", "Failed to update mapping: " + e);
+      mapping.is_active = !isActive; // revert
+      mappings = mappings;
     }
   }
 
@@ -683,14 +701,25 @@
       
       <div class="mapping-list">
         {#each mappings as m}
-          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer;">
-            <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: center;">
-              <div class="mapping-name" style="font-weight: 500; font-size: 0.95rem;">
-                {m.name || 'Unnamed Mapping'}
+          <!-- svelte-ignore a11y-click-events-have-key-events -->
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer; display: flex; align-items: center; gap: 12px; opacity: {m.is_active ? 1 : 0.6};">
+            <input 
+              type="checkbox" 
+              checked={m.is_active} 
+              on:click|stopPropagation 
+              on:change={(e) => toggleMappingActive(m, e.target.checked)} 
+              style="width: 16px; height: 16px; margin: 0; cursor: pointer;"
+            />
+            <div style="flex: 1;">
+              <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <div class="mapping-name" style="font-weight: 500; font-size: 0.95rem;">
+                  {m.name || 'Unnamed Mapping'}
+                </div>
               </div>
-            </div>
-            <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">
-              {formatStorageType(m.source_type)} → {formatStorageType(m.destination_type)}
+              <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">
+                {formatStorageType(m.source_type)} → {formatStorageType(m.destination_type)}
+              </div>
             </div>
           </div>
         {/each}
@@ -706,7 +735,7 @@
           class="btn btn-primary" 
           style="width: 100%; height: 44px; font-size: 1rem;"
           on:click={startScan}
-          disabled={isScanning || isSyncing || mappings.length === 0}
+          disabled={isScanning || isSyncing || mappings.filter(m => m.is_active).length === 0}
         >
           {#if isScanning}
             <Search size={18} class="icon-pulse" /> Scanning System...
@@ -766,7 +795,7 @@
             </div>
 
             <div>
-              <button class="btn btn-primary" on:click={startSync} disabled={isSyncing}>
+              <button class="btn btn-primary" on:click={startSync} disabled={isSyncing || itemsToProcessCount === 0}>
                 {#if isSyncing}
                   <Save size={16} /> {isDryRun ? 'Simulating...' : 'Synchronizing...'}
                 {:else}

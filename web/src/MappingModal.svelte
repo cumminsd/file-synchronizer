@@ -18,6 +18,7 @@
     destination_path: '',
     destination_credentials: {},
     comparison_strategy: 'size_and_date',
+    is_active: true,
     filters: []
   };
 
@@ -46,6 +47,7 @@
           source_credentials: {},
           destination_credentials: {},
           comparison_strategy: 'size_and_date',
+          is_active: true,
           filters: []
         };
       }
@@ -115,9 +117,17 @@
       </div>
       
       <div class="modal-body">
-        <div class="form-group" style="margin-bottom: 16px;">
-          <label for="mappingName">Mapping Name</label>
-          <input type="text" id="mappingName" class="text-input" bind:value={formData.name} placeholder="e.g., Documents Backup" style="width: 100%;" />
+        <div class="form-row" style="align-items: flex-end; margin-bottom: 16px;">
+          <div class="form-group" style="flex: 1;">
+            <label for="mappingName">Mapping Name</label>
+            <input type="text" id="mappingName" class="text-input" bind:value={formData.name} placeholder="e.g., Documents Backup" style="width: 100%;" />
+          </div>
+          <div class="form-group" style="margin-left: 16px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; height: 38px;">
+              <input type="checkbox" bind:checked={formData.is_active} style="margin: 0; width: 16px; height: 16px; cursor: pointer;" />
+              <span>Active</span>
+            </label>
+          </div>
         </div>
 
         <div class="form-row">

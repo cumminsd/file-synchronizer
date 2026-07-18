@@ -68,6 +68,7 @@ export namespace main {
 	    destination_path: string;
 	    destination_credentials?: Record<string, string>;
 	    comparison_strategy: string;
+	    is_active: boolean;
 	    filters: FilterRuleDTO[];
 	
 	    static createFrom(source: any = {}) {
@@ -86,6 +87,7 @@ export namespace main {
 	        this.destination_path = source["destination_path"];
 	        this.destination_credentials = source["destination_credentials"];
 	        this.comparison_strategy = source["comparison_strategy"];
+	        this.is_active = source["is_active"];
 	        this.filters = this.convertValues(source["filters"], FilterRuleDTO);
 	    }
 	

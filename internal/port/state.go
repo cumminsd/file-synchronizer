@@ -21,6 +21,7 @@ type Mapping struct {
 	DestinationType    string
 	DestinationPath    string
 	ComparisonStrategy string
+	IsActive           bool
 }
 
 type FilterRule struct {

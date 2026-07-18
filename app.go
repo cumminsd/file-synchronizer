@@ -114,6 +114,7 @@ type MappingDTO struct {
 	DestinationPath        string            `json:"destination_path"`
 	DestinationCredentials map[string]string `json:"destination_credentials,omitempty"`
 	ComparisonStrategy     string            `json:"comparison_strategy"`
+	IsActive               bool              `json:"is_active"`
 	Filters                []FilterRuleDTO   `json:"filters"`
 }
 
@@ -276,6 +277,7 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 			DestinationType:    string(m.DestinationType),
 			DestinationPath:    m.DestinationPath,
 			ComparisonStrategy: m.ComparisonStrategy,
+			IsActive:           m.IsActive,
 			Filters:            filterDTOs,
 		})
 	}
@@ -306,6 +308,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 		DestinationType:    dto.DestinationType,
 		DestinationPath:    dto.DestinationPath,
 		ComparisonStrategy: dto.ComparisonStrategy,
+		IsActive:           dto.IsActive,
 	}
 
 	if m.ID == 0 {
@@ -387,6 +390,17 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 		return "", fmt.Errorf("no mappings found for catalog %d", catalogID)
 	}
 
+	var activeMappings []port.Mapping
+	for _, m := range mappings {
+		if m.IsActive {
+			activeMappings = append(activeMappings, m)
+		}
+	}
+
+	if len(activeMappings) == 0 {
+		return "", fmt.Errorf("no active mappings found for catalog %d", catalogID)
+	}
+
 	var allItems []port.PreviewItem
 	catalogFilters, _ := a.statePort.GetFiltersForCatalog(catalogID)
 
@@ -399,9 +413,9 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 	var prevSourceCount, prevDestCount int
 	var prevTotalComparisons, prevSrcCompleted, prevDstCompleted int
 
-	totalMappings := len(mappings)
+	totalMappings := len(activeMappings)
 
-	for i, mapping := range mappings {
+	for i, mapping := range activeMappings {
 		srcCreds := a.getCredentials(mapping.ID, "source")
 		source, err := a.storageFactory.CreateAdapter(mapping.SourceType, mapping.SourcePath, srcCreds)
 		if err != nil {

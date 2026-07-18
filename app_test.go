@@ -80,6 +80,7 @@ func TestApp_RunScanAndSync(t *testing.T) {
 		DestinationType:    "local",
 		DestinationPath:    destPath,
 		ComparisonStrategy: "size_and_date",
+		IsActive:           true,
 	})
 	if err != nil {
 		t.Fatalf("failed to create mapping: %v", err)
@@ -214,6 +215,7 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 		DestinationType:    "local",
 		DestinationPath:    destPath,
 		ComparisonStrategy: "size_and_date",
+		IsActive:           true,
 	})
 
 	// Create file in source and sync it

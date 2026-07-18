@@ -111,6 +111,9 @@ var Migrations = []string{
 	ALTER TABLE preview_item ADD COLUMN source_size_bytes INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE preview_item ADD COLUMN destination_size_bytes INTEGER NOT NULL DEFAULT 0;
 	`,
+	`
+	ALTER TABLE mapping ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+	`,
 }
 
 // Migrate checks the schema_migrations table and runs pending migrations.
