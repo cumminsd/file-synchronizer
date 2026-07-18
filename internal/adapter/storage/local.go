@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -20,6 +21,23 @@ type LocalDiskAdapter struct {
 
 func NewLocalDiskAdapter(basePath string) *LocalDiskAdapter {
 	return &LocalDiskAdapter{basePath: basePath}
+}
+
+
+// enforceScope ensures that the resulting absolute path is strictly within the basePath.
+func (a *LocalDiskAdapter) enforceScope(relPath string) (string, error) {
+	absPath := filepath.Clean(filepath.Join(a.basePath, relPath))
+	cleanBase := filepath.Clean(a.basePath)
+	
+	if absPath == cleanBase {
+		return absPath, nil
+	}
+	
+	if !strings.HasPrefix(absPath, cleanBase+string(filepath.Separator)) {
+		return "", fmt.Errorf("security error: path escapes base scope (path: %s, base: %s)", relPath, a.basePath)
+	}
+	
+	return absPath, nil
 }
 
 func (a *LocalDiskAdapter) Capabilities() port.CompareCapabilities {
@@ -120,7 +138,10 @@ func (a *LocalDiskAdapter) Walk(ctx context.Context, shouldDescend func(relDir s
 }
 
 func (a *LocalDiskAdapter) Stat(ctx context.Context, path string) (port.Entry, error) {
-	absPath := filepath.Join(a.basePath, path)
+	absPath, err := a.enforceScope(path)
+	if err != nil {
+		return port.Entry{}, err
+	}
 	info, err := os.Stat(absPath)
 	if err != nil {
 		return port.Entry{}, err
@@ -139,7 +160,10 @@ func (a *LocalDiskAdapter) Stat(ctx context.Context, path string) (port.Entry, e
 }
 
 func (a *LocalDiskAdapter) OpenReader(ctx context.Context, path string) (io.ReadCloser, error) {
-	absPath := filepath.Join(a.basePath, path)
+	absPath, err := a.enforceScope(path)
+	if err != nil {
+		return nil, err
+	}
 	return os.Open(absPath)
 }
 
@@ -200,7 +224,10 @@ func (a *atomicFileWriter) Abort() error {
 }
 
 func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.WriteCloser, error) {
-	absPath := filepath.Join(a.basePath, path)
+	absPath, err := a.enforceScope(path)
+	if err != nil {
+		return nil, err
+	}
 	// Ensure the parent directory exists before opening writer
 	dir := filepath.Dir(absPath)
 	if err := os.MkdirAll(dir, 0755); err != nil { //nolint:errcheck
@@ -221,11 +248,17 @@ func (a *LocalDiskAdapter) OpenWriter(ctx context.Context, path string) (io.Writ
 }
 
 func (a *LocalDiskAdapter) SetModTime(ctx context.Context, path string, mtime time.Time) error {
-	absPath := filepath.Join(a.basePath, path)
+	absPath, err := a.enforceScope(path)
+	if err != nil {
+		return err
+	}
 	return os.Chtimes(absPath, mtime, mtime)
 }
 
 func (a *LocalDiskAdapter) DeleteFile(ctx context.Context, path string) error {
-	absPath := filepath.Join(a.basePath, path)
+	absPath, err := a.enforceScope(path)
+	if err != nil {
+		return err
+	}
 	return os.Remove(absPath)
 }

@@ -299,21 +299,6 @@ func (a *App) getCredentials(mappingID int64, side string) map[string]string {
 	return nil
 }
 
-func toMappingPort(m MappingDTO) port.Mapping {
-	return port.Mapping{
-		ID:                 m.ID,
-		CatalogID:          m.CatalogID,
-		Name:               m.Name,
-		SourceType:         m.SourceType,
-		SourcePath:         m.SourcePath,
-		DestinationType:    m.DestinationType,
-		DestinationPath:    m.DestinationPath,
-		ComparisonStrategy: m.ComparisonStrategy,
-		IsActive:           m.IsActive,
-		SortOrder:          m.SortOrder,
-	}
-}
-
 // ReorderMappings updates the sort_order of the given mapping IDs.
 // The array should contain mapping IDs in the desired order.
 func (a *App) ReorderMappings(orderedIDs []int64) error {
@@ -819,6 +804,11 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 		destCreds := a.getCredentials(m.ID, "dest")
 		source, _ := a.storageFactory.CreateAdapter(m.SourceType, m.SourcePath, srcCreds)
 		dest, _ := a.storageFactory.CreateAdapter(m.DestinationType, m.DestinationPath, destCreds)
+
+		catalogFilters, _ := a.statePort.GetFiltersForCatalog(m.CatalogID)
+		mappingFilters, _ := a.statePort.GetFiltersForMapping(m.ID)
+		allFilters := append(catalogFilters, mappingFilters...)
+		opts.Filters = allFilters
 
 		err := a.syncEngine.Execute(syncCtx, source, dest, mappingItems, opts)
 		if err != nil {

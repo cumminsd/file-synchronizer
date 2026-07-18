@@ -565,6 +565,11 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		}
 	}
 
+	var matcher *FilterMatcher
+	if len(opts.Filters) > 0 {
+		matcher = NewFilterMatcher(opts.Filters)
+	}
+
 	for _, item := range items {
 		// Check context cancellation
 		select {
@@ -587,6 +592,18 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 
 		var opErr error
 		var computedHash string
+
+		// Delete Scoping Safety Guard: 
+		// If the item is scheduled for deletion, ensure it is NOT excluded by current filters!
+		if (item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source") && matcher != nil {
+			if !matcher.ShouldInclude(item.RelativePath) {
+				if opts.OnProgress != nil {
+					opts.OnProgress(item, fmt.Errorf("safety guard: file excluded by filter, skipping delete"))
+				}
+				continue
+			}
+		}
+
 		switch item.ChosenAction {
 		case "copy_to_dest":
 			algo := dest.Capabilities().HashAlgorithm

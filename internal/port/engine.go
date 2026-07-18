@@ -17,4 +17,5 @@ type ExecuteOptions struct {
 	OnItemStart     func(item PreviewItem)
 	OnProgress      func(item PreviewItem, err error)
 	OnChunkProgress func(item PreviewItem, bytesCopied int64)
+	Filters         []FilterRule
 }
