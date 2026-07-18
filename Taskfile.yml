@@ -47,6 +47,11 @@ tasks:
     cmds:
       - go test -race -v ./...
 
+  test:perf:
+    desc: Run backend performance benchmarks and large-fixture tests
+    cmds:
+      - go test -tags perf -bench=. -run=Perf -v ./...
+
   test:ui:
     desc: Run frontend unit tests using Vitest
     cmds:

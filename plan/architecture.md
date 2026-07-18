@@ -305,3 +305,18 @@ graph TD
 ```
 
 > `app.db` holds no secrets. The `credential_ref` column on cloud endpoint rows is a lookup key into the OS credential store. Cloud adapters resolve the actual token at runtime via the injected `SecretStore` port.
+
+---
+
+## Future Memory Optimizations
+
+Currently, `SyncEngine.Scan` buffers file entries from both the source and destination into in-memory Go maps (`map[string]port.Entry`) before comparison, and returns a massive `[]port.PreviewItem` slice. For 500k+ files, this can push memory usage over 1GB due to Go's map overhead and garbage collection.
+
+If memory usage at massive scale becomes a priority over simplicity, there are two documented paths forward to achieve an O(1) constant memory scan:
+
+1. **Streaming Two-Pointer Merge (Preferred):**
+   - **Concept:** Enforce a strict, uniform sorting contract across all `StoragePort` adapters (e.g., pure lexicographical). Stream entries concurrently from source and destination without buffering, comparing them like a zipper.
+   - **Challenge:** `filepath.Walk` (local) sorts directories first, while `ListObjectsV2` (S3) sorts lexicographically. Custom sorting adapters or bounded external merge-sorts would be required to unify the streams.
+2. **SQLite Temporary Tables:**
+   - **Concept:** Stream all `port.Entry` items directly into a temporary SQLite database attached to the session (`PRAGMA temp_store = MEMORY`), and use a `FULL OUTER JOIN` to determine additions, modifications, and deletions.
+   - **Challenge:** Trades memory overhead for disk/parse I/O, slowing down the scan. It also risks coupling the pure logic of `SyncEngine` with SQL semantics, requiring careful interface design to keep the Ports-and-Adapters boundaries clean.
