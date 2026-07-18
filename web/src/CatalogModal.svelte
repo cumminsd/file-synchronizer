@@ -32,7 +32,12 @@
           description: '',
           sync_mode: 'mirror',
           case_sensitivity: 'sensitive',
-          filters: []
+          filters: [
+            { mode: 'exclude', pattern: '**/.DS_Store', kind: 'glob' },
+            { mode: 'exclude', pattern: '**/Thumbs.db', kind: 'glob' },
+            { mode: 'exclude', pattern: '**/.Trash/**', kind: 'glob' },
+            { mode: 'exclude', pattern: '**/desktop.ini', kind: 'glob' }
+          ]
         };
       }
     }
