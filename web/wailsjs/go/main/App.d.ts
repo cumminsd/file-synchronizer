@@ -22,6 +22,8 @@ export function GetSyncLogs(arg1:number,arg2:number):Promise<Array<main.SyncLogD
 
 export function ListCatalogs():Promise<Array<main.CatalogDTO>>;
 
+export function ReorderMappings(arg1:Array<number>):Promise<void>;
+
 export function RunScan(arg1:number):Promise<string>;
 
 export function SaveCatalog(arg1:main.CatalogDTO):Promise<main.CatalogDTO>;

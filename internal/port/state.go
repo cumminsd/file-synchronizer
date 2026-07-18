@@ -22,6 +22,7 @@ type Mapping struct {
 	DestinationPath    string
 	ComparisonStrategy string
 	IsActive           bool
+	SortOrder          int
 }
 
 type FilterRule struct {

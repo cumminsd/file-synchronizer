@@ -85,9 +85,9 @@ func (a *StateAdapter) ListCatalogs() ([]port.Catalog, error) {
 // -- Mapping Management --
 
 func (a *StateAdapter) CreateMapping(m port.Mapping) (int64, error) {
-	query := `INSERT INTO mapping (catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active) 
-	          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-	result, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.IsActive)
+	query := `INSERT INTO mapping (catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active, sort_order) 
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	result, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.IsActive, m.SortOrder)
 	if err != nil {
 		return 0, err
 	}
@@ -96,9 +96,9 @@ func (a *StateAdapter) CreateMapping(m port.Mapping) (int64, error) {
 
 func (a *StateAdapter) UpdateMapping(m port.Mapping) error {
 	query := `UPDATE mapping 
-	          SET catalog_id = ?, name = ?, source_type = ?, source_path = ?, destination_type = ?, destination_path = ?, comparison_strategy = ?, is_active = ?
+	          SET catalog_id = ?, name = ?, source_type = ?, source_path = ?, destination_type = ?, destination_path = ?, comparison_strategy = ?, is_active = ?, sort_order = ?
 	          WHERE id = ?`
-	_, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.IsActive, m.ID)
+	_, err := a.db.Exec(query, m.CatalogID, m.Name, m.SourceType, m.SourcePath, m.DestinationType, m.DestinationPath, m.ComparisonStrategy, m.IsActive, m.SortOrder, m.ID)
 	return err
 }
 
@@ -108,8 +108,8 @@ func (a *StateAdapter) DeleteMapping(id int64) error {
 }
 
 func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, error) {
-	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active
-	          FROM mapping WHERE catalog_id = ?`
+	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active, sort_order
+	          FROM mapping WHERE catalog_id = ? ORDER BY sort_order ASC, id ASC`
 	rows, err := a.db.Query(query, catalogID)
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, e
 	var mappings []port.Mapping
 	for rows.Next() {
 		var m port.Mapping
-		if err := rows.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy, &m.IsActive); err != nil {
+		if err := rows.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy, &m.IsActive, &m.SortOrder); err != nil {
 			return nil, err
 		}
 		mappings = append(mappings, m)
@@ -128,13 +128,13 @@ func (a *StateAdapter) GetMappingsForCatalog(catalogID int64) ([]port.Mapping, e
 }
 
 func (a *StateAdapter) GetMapping(id int64) (*port.Mapping, error) {
-	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active 
+	query := `SELECT id, catalog_id, name, source_type, source_path, destination_type, destination_path, comparison_strategy, is_active, sort_order 
 	          FROM mapping 
 	          WHERE id = ?`
 	
 	row := a.db.QueryRow(query, id)
 	var m port.Mapping
-	err := row.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy, &m.IsActive)
+	err := row.Scan(&m.ID, &m.CatalogID, &m.Name, &m.SourceType, &m.SourcePath, &m.DestinationType, &m.DestinationPath, &m.ComparisonStrategy, &m.IsActive, &m.SortOrder)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("mapping not found")

@@ -1,6 +1,11 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { ListCatalogs, GetMappings, RunScan, GetScanResults, Sync, CancelSync, GetSetting, SetSetting, SaveCatalog, DeleteCatalog, SaveMapping, DeleteMapping, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV } from '../wailsjs/go/main/App.js';
+  import { 
+    ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog,
+    GetMappings, SaveMapping, DeleteMapping, ReorderMappings,
+    RunScan, GetScanResults, Sync, CancelSync,
+    GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV 
+  } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle, Info } from 'lucide-svelte';
@@ -541,6 +546,45 @@
       }
     }
   }
+
+  let draggedMappingIndex = null;
+
+  function handleDragStart(e, index) {
+    draggedMappingIndex = index;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', index);
+    }
+  }
+
+  function handleDragEnter(e, targetIndex) {
+    if (draggedMappingIndex === null || draggedMappingIndex === targetIndex) {
+      return;
+    }
+
+    const newMappings = [...mappings];
+    const [movedItem] = newMappings.splice(draggedMappingIndex, 1);
+    newMappings.splice(targetIndex, 0, movedItem);
+    mappings = newMappings;
+    draggedMappingIndex = targetIndex;
+  }
+
+  async function handleDrop(e) {
+    e.preventDefault();
+    if (draggedMappingIndex === null) {
+      return;
+    }
+
+    draggedMappingIndex = null;
+
+    const orderedIDs = mappings.map(m => m.id);
+    try {
+      await ReorderMappings(orderedIDs);
+    } catch (err) {
+      promptAlert("Error", "Failed to save mapping order: " + err);
+      await loadMappings(selectedCatalogId);
+    }
+  }
 </script>
 
 <CatalogModal 
@@ -700,10 +744,19 @@
       </div>
       
       <div class="mapping-list">
-        {#each mappings as m}
+        {#each mappings as m, i (m.id)}
           <!-- svelte-ignore a11y-click-events-have-key-events -->
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer; opacity: {m.is_active ? 1 : 0.6};">
+          <div 
+            class="mapping-card" 
+            draggable="true"
+            on:dragstart={(e) => handleDragStart(e, i)}
+            on:dragover|preventDefault
+            on:drop|preventDefault={handleDrop}
+            on:dragenter|preventDefault={(e) => handleDragEnter(e, i)}
+            on:click={() => openEditMappingModal(m)} 
+            style="cursor: grab; opacity: {m.is_active ? 1 : 0.6};"
+          >
             <div class="mapping-header" style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
               <input 
                 type="checkbox" 

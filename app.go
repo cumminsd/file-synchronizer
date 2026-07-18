@@ -115,6 +115,7 @@ type MappingDTO struct {
 	DestinationCredentials map[string]string `json:"destination_credentials,omitempty"`
 	ComparisonStrategy     string            `json:"comparison_strategy"`
 	IsActive               bool              `json:"is_active"`
+	SortOrder              int               `json:"sort_order"`
 	Filters                []FilterRuleDTO   `json:"filters"`
 }
 
@@ -278,6 +279,7 @@ func (a *App) GetMappings(catalogID int64) ([]MappingDTO, error) {
 			DestinationPath:    m.DestinationPath,
 			ComparisonStrategy: m.ComparisonStrategy,
 			IsActive:           m.IsActive,
+			SortOrder:          m.SortOrder,
 			Filters:            filterDTOs,
 		})
 	}
@@ -297,6 +299,37 @@ func (a *App) getCredentials(mappingID int64, side string) map[string]string {
 	return nil
 }
 
+func toMappingPort(m MappingDTO) port.Mapping {
+	return port.Mapping{
+		ID:                 m.ID,
+		CatalogID:          m.CatalogID,
+		Name:               m.Name,
+		SourceType:         m.SourceType,
+		SourcePath:         m.SourcePath,
+		DestinationType:    m.DestinationType,
+		DestinationPath:    m.DestinationPath,
+		ComparisonStrategy: m.ComparisonStrategy,
+		IsActive:           m.IsActive,
+		SortOrder:          m.SortOrder,
+	}
+}
+
+// ReorderMappings updates the sort_order of the given mapping IDs.
+// The array should contain mapping IDs in the desired order.
+func (a *App) ReorderMappings(orderedIDs []int64) error {
+	for i, id := range orderedIDs {
+		m, err := a.statePort.GetMapping(id)
+		if err != nil {
+			return fmt.Errorf("failed to get mapping %d: %w", id, err)
+		}
+		m.SortOrder = i
+		if err := a.statePort.UpdateMapping(*m); err != nil {
+			return fmt.Errorf("failed to update mapping %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // SaveMapping creates or updates a mapping.
 func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 	m := port.Mapping{
@@ -309,6 +342,7 @@ func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 		DestinationPath:    dto.DestinationPath,
 		ComparisonStrategy: dto.ComparisonStrategy,
 		IsActive:           dto.IsActive,
+		SortOrder:          dto.SortOrder,
 	}
 
 	if m.ID == 0 {

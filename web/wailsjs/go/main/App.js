@@ -42,6 +42,10 @@ export function ListCatalogs() {
   return window['go']['main']['App']['ListCatalogs']();
 }
 
+export function ReorderMappings(arg1) {
+  return window['go']['main']['App']['ReorderMappings'](arg1);
+}
+
 export function RunScan(arg1) {
   return window['go']['main']['App']['RunScan'](arg1);
 }
