@@ -703,23 +703,21 @@
         {#each mappings as m}
           <!-- svelte-ignore a11y-click-events-have-key-events -->
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer; display: flex; align-items: center; gap: 12px; opacity: {m.is_active ? 1 : 0.6};">
-            <input 
-              type="checkbox" 
-              checked={m.is_active} 
-              on:click|stopPropagation 
-              on:change={(e) => toggleMappingActive(m, e.target.checked)} 
-              style="width: 16px; height: 16px; margin: 0; cursor: pointer;"
-            />
-            <div style="flex: 1;">
-              <div class="mapping-header" style="display: flex; justify-content: space-between; align-items: center;">
-                <div class="mapping-name" style="font-weight: 500; font-size: 0.95rem;">
-                  {m.name || 'Unnamed Mapping'}
-                </div>
+          <div class="mapping-card" on:click={() => openEditMappingModal(m)} style="cursor: pointer; opacity: {m.is_active ? 1 : 0.6};">
+            <div class="mapping-header" style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+              <input 
+                type="checkbox" 
+                checked={m.is_active} 
+                on:click|stopPropagation 
+                on:change={(e) => toggleMappingActive(m, e.target.checked)} 
+                style="width: 15px; height: 15px; margin: 0; cursor: pointer; flex-shrink: 0;"
+              />
+              <div class="mapping-name" style="font-weight: 500; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                {m.name || 'Unnamed Mapping'}
               </div>
-              <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary);">
-                {formatStorageType(m.source_type)} → {formatStorageType(m.destination_type)}
-              </div>
+            </div>
+            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-left: 25px; line-height: 1.3;">
+              {formatStorageType(m.source_type)} → {formatStorageType(m.destination_type)}
             </div>
           </div>
         {/each}
