@@ -782,11 +782,11 @@ All decisions below have been reflected in the main plan docs (`[x]`).
 - [x] M3 — log retention policy documented
 - [x] M4 — cloud path identity + listing consistency documented
 - [x] M5 — single-instance enforcement documented
-- [x] R1 — `filter_rule` moved to `sync_pair_id`; filters scoped per pair across all docs
-- [x] R2 — `comparison_strategy` moved from `catalog` to `sync_pair`; strategy scoped per pair across all docs
-- [x] R3 — `global_exclude_rule` + `filter_rule` unified into one `filter_rule` table (nullable `sync_pair_id` = scope)
-- [x] R4 — comparison strategies collapsed to `size_and_date` | `checksum`; explicit S3 date handling
-- [x] R5 — include filters kept (allowlisting); empty = include-all, no default `**/*`; globals exclude-only
+- [x] R1 — `filter_rule` moved to `mapping_id`; filters scoped per mapping across all docs
+- [x] R2 — `comparison_strategy` moved from `catalog` to `mapping`; strategy scoped per mapping across all docs
+- [x] R3 — `catalog_exclude_rule` + `filter_rule` unified into one `filter_rule` table (nullable `mapping_id` = scope)
+- [x] R4 — metadata or checksum (capability negotiated per endpoint); config per mapping
+- [x] R5 — include filters kept (allowlisting); empty = include-all, no default `**/*`; catalog-level excludes-only
 - [x] R6 — scan is interactive: `preview_item` proposed/chosen action, inline conflict resolution, `files_ignored`, `was_conflict`
 - [x] R7 — frontend stack locked: Svelte + Vite + TanStack Virtual + CSS variables on Wails v2
 - [x] R8 — renamed "pair" → "mapping" everywhere (UI + schema `mapping`/`mapping_id` + spec docs); decisions C1–R7 retain old term as history

@@ -30,7 +30,7 @@ erDiagram
 
     FILTER_RULE {
         integer id PK
-        integer mapping_id FK "nullable; NULL = global"
+        integer mapping_id FK "nullable; NULL = catalog-level or app-level"
         text mode
         text pattern
         text kind
@@ -102,8 +102,8 @@ erDiagram
     SYNC_LOG ||--o{ SYNC_LOG_ENTRY : "contains"
 ```
 
-> `filter_rule` holds both mapping-scoped rules (`mapping_id` set) and application-wide global
-> rules (`mapping_id` NULL). Global rules are not a separate entity — they are filter rules
+> `filter_rule` holds both mapping-scoped rules (`mapping_id` set) and catalog-wide
+> rules (`mapping_id` NULL). Catalog-level rules are not a separate entity — they are filter rules
 > with no mapping, applied to every mapping of every catalog.
 
 ---
@@ -127,21 +127,21 @@ A source + destination mapping within a catalog. A catalog may have multiple map
 
 ### `filter_rule`
 
-Include or exclude rules — **one table for both mapping-scoped filters and application-wide global excludes.** They are the same concept (a scoped pattern rule); scope is an attribute, not a separate entity. Patterns use glob syntax (`*`, `?`, `**`) matched against the relative path of each file.
+Include or exclude rules — **one table for both mapping-scoped filters and catalog-level excludes.** They are the same concept (a scoped pattern rule); scope is an attribute, not a separate entity. Patterns use glob syntax (`*`, `?`, `**`) matched against the relative path of each file.
 
-- `mapping_id`: foreign key to `mapping.id`, **nullable**. When set, the rule applies only to that mapping. When `NULL`, the rule is **global** — applied to every mapping of every catalog.
-- `mode`: `include` | `exclude`. **Global rules (`mapping_id IS NULL`) must be `exclude`** — enforced by a CHECK constraint (`mapping_id IS NULL ⇒ mode = 'exclude'`); there is no "global include."
+- `mapping_id`: foreign key to `mapping.id`, **nullable**. When set, the rule applies only to that mapping. When `NULL`, the rule is **catalog-level** — applied to every mapping of a specific catalog.
+- `mode`: `include` | `exclude`. **Catalog-level rules (`mapping_id IS NULL`) must be `exclude`** — enforced by a CHECK constraint (`mapping_id IS NULL ⇒ mode = 'exclude'`); there is no "catalog-level include."
 - `pattern`: glob pattern (e.g., `**/*.tmp`, `**/node_modules`, `/temp/*`)
 - `kind`: `dir_anywhere` | `glob` | `anchored_path`. Controls both how the pattern is matched and whether directory traversal can be pruned:
   - `dir_anywhere` — matches a directory name at any depth (e.g. `node_modules`). The traversal engine skips the entire subtree without descending (`SkipDir`).
   - `glob` — a floating file pattern matched against each entry's name (e.g. `**/*.tmp`). Evaluated per file; cannot prune directories.
   - `anchored_path` — a path anchored to the sync root with a leading `/` (e.g. `/temp/*`). Directory entries are pruned; file entries are skipped individually.
   - The `kind` is set explicitly — not inferred from pattern syntax — to keep behavior predictable and avoid the ambiguity of a token like `node_modules` being treated as either a directory name or a file pattern.
-- `description`: optional human-readable label (e.g., `"macOS folder metadata"`). Available to all rules, not just global ones.
-- `enabled`: `1` (active) | `0` (disabled without deleting). Lets a user toggle any rule — global or mapping — off without losing it.
-- `sort_order`: evaluation/display order. Within a mapping's effective rule set, excludes are applied before includes regardless of order; global excludes are applied before any mapping-level rule.
+- `description`: optional human-readable label (e.g., `"macOS folder metadata"`). Available to all rules, not just catalog-level ones.
+- `enabled`: `1` (active) | `0` (disabled without deleting). Lets a user toggle any rule — catalog-level or mapping — off without losing it.
+- `sort_order`: evaluation/display order. Within a mapping's effective rule set, excludes are applied before includes regardless of order; catalog-level excludes are applied before any mapping-level rule.
 
-**Seeding.** The default OS-artifact excludes (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) are seeded on first launch as global rows (`mapping_id = NULL`, `mode = exclude`) and are editable.
+**Seeding.** The default OS-artifact excludes (`**/.DS_Store`, `**/Thumbs.db`, `**/.git/**`, `**/.Trash/**`, `**/desktop.ini`) are seeded on first launch as catalog-level rows (`mapping_id = NULL`, `mode = exclude`) and are editable.
 
 ### `file_state`
 
@@ -179,7 +179,7 @@ One record per file action taken during a sync run.
 
 ### `preview_item`
 
-Staging table populated by `RunPreview`. Persists **every in-scope file** — actionable rows *and* unchanged (`no_change`) rows — so that `ExecuteSync` can stream items from the database rather than receiving a large in-memory object, the UI can paginate for virtual scrolling, and the "All (incl. unchanged)" filter (features §8) can list unchanged files. **Only in-scope files are stored**: files removed by a global exclude, a mapping exclude, or a non-matching include allowlist are never enumerated or persisted (excluded directories are pruned during the walk). Because it is disk-backed and read back by pagination, memory stays bounded; insert volume and table size scale with the **in-scope** file count (not total files on disk) and are pruned when the sync completes or a new scan replaces it (R10).
+Staging table populated by `RunPreview`. Persists **every in-scope file** — actionable rows *and* unchanged (`no_change`) rows — so that `ExecuteSync` can stream items from the database rather than receiving a large in-memory object, the UI can paginate for virtual scrolling, and the "All (incl. unchanged)" filter (features §8) can list unchanged files. **Only in-scope files are stored**: files removed by a catalog-level exclude, a mapping exclude, or a non-matching include allowlist are never enumerated or persisted (excluded directories are pruned during the walk). Because it is disk-backed and read back by pagination, memory stays bounded; insert volume and table size scale with the **in-scope** file count (not total files on disk) and are pruned when the sync completes or a new scan replaces it (R10).
 
 - `preview_id`: opaque identifier for the preview session (e.g. a UUID). All rows for a single preview run share this value; it is passed to `ExecuteSync` to retrieve the planned actions.
 - `mapping_id`: the mapping this diff item belongs to

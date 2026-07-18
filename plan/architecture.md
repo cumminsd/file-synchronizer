@@ -74,7 +74,7 @@ sequenceDiagram
     User->>UI: Select catalog and trigger sync preview
     UI->>SyncEngine: RunPreview(ctx, catalog)
     loop For each mapping in catalog (sequential)
-        SyncEngine->>FilterEngine: BuildPredicates(globalExcludes, mapping.rules, catalog.case_sensitivity)
+        SyncEngine->>FilterEngine: BuildPredicates(catalogExcludes, mapping.rules, catalog.case_sensitivity)
         FilterEngine-->>SyncEngine: ShouldDescend predicate + compiled globs
         SyncEngine->>Adapter: Walk(source, ShouldDescend)
         SyncEngine->>Adapter: Walk(destination, ShouldDescend)
@@ -192,7 +192,7 @@ Walk(ctx context.Context, root string, shouldDescend func(relDir string) bool) (
 
 The `size_and_date` strategy uses capability negotiation and never triggers a download. Comparison strategy is set **per mapping**. At catalog-save time, each mapping's chosen strategy is validated against that mapping's two endpoints. For a `size_and_date` mapping on a cloud object store — where the modified time might reflect upload time rather than original modification time — the editor surfaces this explicitly: the mapping compares by **size only** (the unreliable date half is dropped, not silently trusted) or the user switches it to `checksum`.
 
-**Traversal and filtering (S6).** Filters are scoped per mapping, so the engine builds predicates **once per mapping**. At the start of each mapping the `FilterEngine` loads the relevant `filter_rule` rows in one query — the global rules (`mapping_id IS NULL`) plus that mapping's own rows — and builds:
+**Traversal and filtering (S6).** Filters are scoped per mapping, so the engine builds predicates **once per mapping**. At the start of each mapping the `FilterEngine` loads the relevant `filter_rule` rows in one query — the catalog-level rules (`mapping_id IS NULL AND catalog_id IS NOT NULL`) plus that mapping's own rows — and builds:
 
 - a **set** of `dir_anywhere` directory names (O(1) lookup per directory),
 - a **set** of `anchored_path` relative paths (O(1) lookup per entry),

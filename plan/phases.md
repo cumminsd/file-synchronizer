@@ -112,13 +112,13 @@ These are not phases — they run throughout and are listed here so they are not
 
 **Goal:** Full desktop UI wired to the backend via Wails.
 
-- [ ] Scaffold Wails v2 frontend in `web/` with **Svelte + Vite** (R7)
+- [x] Scaffold Wails v2 frontend in `web/` with **Svelte + Vite** (R7)
   - [x] Add TanStack Virtual (Svelte adapter) for the 10k+ row scan list and log viewer (R7)
   - [x] Dark/light theming via CSS custom properties + `prefers-color-scheme`, persisted (R7)
-  - [ ] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
+  - [x] Thin view layer: call Wails-bound Go methods + render events; no business logic in the UI (R7)
   - [x] Custom dark-themed `ConfirmModal.svelte` and `AlertModal.svelte` components replacing native browser dialogs, with unified error bubbling.
-  - [ ] Add Lucide (`lucide-svelte`) icon set; define status + action icon mapping (icon + color, never color alone) (R9)
-- [ ] OS application icon: author `build/appicon.png` (1024²); verify Wails generates `.icns` / `.ico` / Linux PNG variants (R9)
+  - [x] Add Lucide (`lucide-svelte`) icon set; define status + action icon mapping (icon + color, never color alone) (R9)
+- [x] OS application icon: author `build/appicon.png` (1024²); verify Wails generates `.icns` / `.ico` / Linux PNG variants (R9)
 - [x] Run Workspace (the single main view; opens to the last-used catalog persisted via backend; empty state auto-opens the New Catalog modal)
   - [x] Top bar: catalog selector (grouped with "Catalog Settings" gear), [Settings], [History], [+ New Catalog], theme toggle
   - [~] Left column: catalog's mappings with per-run include/exclude checkboxes (remembered per catalog), summary line, edit pencil, [+ Add Mapping]
@@ -134,7 +134,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Multi-select + bulk-apply one action to selected rows (R6)
   - [ ] Distinguishes "will delete (had prior state)" from "destination-only (never synced)" (C5)
 - [x] Edit Catalog modal (name, description, sync mode, case sensitivity `sensitive`/`insensitive`) (S6)
-  - [x] Includes a full-fledged "Global Catalog Filters" builder
+  - [x] Includes a full-fledged "Catalog-level Filters" builder
   - [x] Includes "Delete Catalog" action button in the footer
 - [~] Edit Mapping / New Mapping modal
   - [x] Modals reliably render without blank state (fixed Svelte 3 reactivity race condition in `MappingModal.svelte`)
@@ -144,7 +144,7 @@ These are not phases — they run throughout and are listed here so they are not
   - [x] Per-mapping filters: Excludes + optional Includes (empty = include all) (S6, R5)
   - [x] Exclude/Include type selector: "a folder" (`dir_anywhere`), "by file pattern" (`glob`), "a specific file or path" (`anchored_path`) (S6)
 - [x] Settings modal
-  - [x] Global excludes migrated from here to a full-fledged "Global Catalog Filters" builder in the Catalog Modal (S6, R3, R5)
+  - [x] Catalog-level excludes migrated from here to a full-fledged "Catalog-level Filters" builder in the Catalog Modal (S6, R3, R5)
   - [x] Sync log retention value (default keep-last-50 per catalog) (M3)
   - [x] Appearance: dark / light / system theme (R7)
 - [x] Deletion-safety confirm modal: shown when the run would delete more than the configured threshold; shows count and percentage (e.g. "This will delete 4,120 of 5,300 destination files (78%)") (C5)

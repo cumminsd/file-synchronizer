@@ -50,7 +50,7 @@ When checksum mode on a given mapping will require download-to-hash, the catalog
 - The `size_and_date` strategy flags a file as different when either size or last-modified differs; it uses metadata only and never downloads file content
 - The `checksum` strategy uses the best available server-side hash; falls back to download-and-hash when no common algorithm exists
 - The catalog editor validates each mapping's chosen strategy against that mapping's endpoints at catalog-save time; for a `size_and_date` mapping on an endpoint with unreliable dates, it surfaces (at save time) that comparison will use size only, or prompts the user to choose `checksum`
-- Strategy is configurable per mapping, not global or catalog-wide
+- Strategy is configurable per mapping, not catalog-wide
 - The UI displays a cost notice whenever checksum mode will require downloading from a cloud target
 
 ---
@@ -130,7 +130,7 @@ Each exclude rule has a `kind` that determines how the engine evaluates and prun
 
 The `kind` is explicit — not inferred from the pattern — because a pattern like `**/node_modules` is genuinely ambiguous between a directory and a file named `node_modules`.
 
-**Filters scope deletes.** Any file matching a global or mapping exclude (or failing an active include set) is out of scope for all operations — it is never copied, compared, or deleted. Out-of-scope destination files are invisible to delete logic entirely.
+**Filters scope deletes.** Any file matching a catalog-level or mapping exclude (or failing an active include set) is out of scope for all operations — it is never copied, compared, or deleted. Out-of-scope destination files are invisible to delete logic entirely.
 
 ### Case Sensitivity
 
@@ -151,11 +151,11 @@ The default is `sensitive` — it treats paths exactly as written, which is pred
 
 ---
 
-## 5. Global Exclude List
+## 5. Catalog-level Exclude List
 
 A single application-wide list of glob patterns that are **always excluded**, regardless of which catalog is running. This is the right place for patterns that should never be synced on any job (OS artifacts, temporary files, source control metadata, etc.).
 
-Global excludes are **the same kind of rule as a mapping filter** — same pattern syntax, same `kind` taxonomy (§4), edited with the same control. The only difference is scope: a global rule has no mapping (`filter_rule.mapping_id IS NULL`) and applies to every mapping of every catalog, and is always an `exclude`. They live in the same `filter_rule` table; "global" is a scope, not a separate concept.
+Catalog-level excludes are **the same kind of rule as a mapping filter** — same pattern syntax, same `kind` taxonomy (§4), edited with the same control. The only difference is scope: a catalog-level rule has no mapping (`filter_rule.mapping_id IS NULL`) and applies to every mapping of that catalog, and is always an `exclude`. They live in the same `filter_rule` table; "catalog-level" is a scope, not a separate concept.
 
 ### Default Entries (Pre-populated)
 
@@ -169,12 +169,12 @@ Global excludes are **the same kind of rule as a mapping filter** — same patte
 
 ### Acceptance Criteria
 
-- Global excludes are evaluated **before** any mapping-level filters, on every mapping of every catalog
-- A file matching a global exclude pattern is never compared, copied, or deleted — it is out of scope for all operations
-- Each global exclude rule has an explicit `kind`: `dir_anywhere`, `glob`, or `anchored_path` (same taxonomy as mapping filter rules — see §4)
-- Global excludes are stored in SQLite and managed from a dedicated Settings screen
-- Users can add, edit, and remove global exclude patterns
-- Users can disable individual global exclude rules without deleting them (enabled/disabled flag)
+- Catalog-level excludes are evaluated **before** any mapping-level filters, on every mapping of that catalog
+- Common OS artifacts (e.g., `**/.DS_Store`, `**/.git/**`) are seeded here by default; any file matching a catalog-level exclude pattern is never compared, copied, or deleted — it is out of scope for all operations
+- Each catalog-level exclude rule has an explicit `kind`: `dir_anywhere`, `glob`, or `anchored_path` (same taxonomy as mapping filter rules — see §4)
+- Catalog-level excludes are stored in SQLite and managed from a dedicated Settings screen
+- Users can add, edit, and remove catalog-level exclude patterns
+- Users can disable individual catalog-level exclude rules without deleting them (enabled/disabled flag)
 - Default entries are seeded on first launch and are editable
 
 ---
@@ -248,7 +248,7 @@ The scan UI supports filtering the list. The **default view is Changes** (everyt
 | Conflicts       | Files flagged as conflicting (two-way mode)                                    |
 | Ignored         | Files the user set to `Ignore` for this run                                    |
 
-**Scope:** the list only ever contains **in-scope files** — those that pass the global excludes, the mapping's excludes, and (if an include allowlist is present) an include. Files excluded by any filter are never enumerated, stored, or shown — not even under "All (incl. unchanged)". Excluded directories are pruned during the walk and never descended into.
+**Scope:** the list only ever contains **in-scope files** — those that pass the catalog-level excludes, the mapping's excludes, and (if an include allowlist is present) an include. Files excluded by any filter are never enumerated, stored, or shown — not even under "All (incl. unchanged)". Excluded directories are pruned during the walk and never descended into.
 
 In addition to the category filter, a **path/filename search box** narrows the list by substring — essential when a scan returns tens of thousands of rows. Filters and search compose (e.g. "Deleted" + search `docs/`).
 
@@ -437,7 +437,7 @@ The application ships its own user documentation — no internet connection requ
 - Help is reachable from the main window and works fully offline
 - The bundled docs match the shipped version of the app (single source of truth in the repo)
 - Help content covers: creating catalogs and mappings, comparison strategies, filters
-  (excludes/includes) and global excludes, the scan/review and per-file actions, conflict
+  (excludes/includes) and catalog-level excludes, the scan/review and per-file actions, conflict
   resolution, sync modes, and the deletion-safety behavior
 - The user can export/download a copy of the documentation
 

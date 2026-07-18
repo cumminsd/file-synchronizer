@@ -88,7 +88,7 @@ The persistent home view. Always visible behind any open modal.
 
 The editable reconciliation view — the heart of the app. Replaces the main area after a scan completes. The user reviews the proposed changes, overrides individual file actions as needed, then clicks [Sync].
 
-**Filters** — a category filter (default **Changes**) plus a **path/filename search box**; the two compose. Categories: **Changes** (default — all pending actions), **All (incl. unchanged)** (every in-scope file, including unchanged/in-sync), **New**, **Modified**, **Deleted**, **Conflicts**, **Ignored**. The list only ever contains **in-scope** files — anything removed by a global/mapping exclude or a non-matching include is never shown, even here. The header shows the count for the active filter and total bytes.
+**Filters** — a category filter (default **Changes**) plus a **path/filename search box**; the two compose. Categories: **Changes** (default — all pending actions), **All (incl. unchanged)** (every in-scope file, including unchanged/in-sync), **New**, **Modified**, **Deleted**, **Conflicts**, **Ignored**. The list only ever contains **in-scope** files — anything removed by a catalog-level/mapping exclude or a non-matching include is never shown, even here. The header shows the count for the active filter and total bytes.
 
 **Virtual scrolling** — only visible rows are rendered regardless of total file count. The total count is always displayed. Large lists (10 000+ files) stay responsive. (The "All (incl. unchanged)" view is backed by `preview_item` rows for every in-scope file; it is paginated, so memory stays bounded — see data-model / features §10.)
 
@@ -236,7 +236,7 @@ Same modal; New opens empty. Sectioned to stay scannable at any mapping complexi
 
 **COMPARISON** — radio buttons for the mapping's `comparison_strategy`. When the user selects `Size & Date` for a mapping with an S3 endpoint, a notice is shown inline: "S3's LastModified is upload time and is unreliable for date comparison. This mapping will compare by size only. Switch to Checksum for certainty."
 
-**FILTERS (this mapping).** Two sub-lists: **Excludes** and **Includes**. Each row has a Type selector, the pattern or path, an optional description field, and an enabled checkbox. The filter area scrolls within the modal if the lists grow long. Global excludes (managed in Settings) also apply to every mapping and are not listed here.
+**FILTERS (this mapping).** Two sub-lists: **Excludes** and **Includes**. Each row has a Type selector, the pattern or path, an optional description field, and an enabled checkbox. The filter area scrolls within the modal if the lists grow long. Catalog-level excludes (managed in the Catalog modal) also apply to every mapping and are not listed here.
 
 - **Excludes** remove files from scope.
 - **Includes** are an optional **allowlist**: leave the Includes list **empty to sync everything** (the implicit default — there is no literal `**/*` row). Add includes only to restrict the mapping to matching files (e.g. `**/*.jpg` for a photos mapping). When any include is present, only files matching an include are in scope. **Excludes always win over includes.**
@@ -292,7 +292,7 @@ Same modal; New opens empty. Sectioned to stay scannable at any mapping complexi
   </table>
   <button style="margin-bottom: 24px;">+ Add include</button>
   
-  <p style="font-size: 0.9em; color: #666;">ℹ Global excludes (DS_Store, Thumbs.db, .git, etc.) also apply here. Manage them in Settings.</p>
+  <p style="font-size: 0.9em; color: #666;">ℹ Catalog-level excludes (DS_Store, Thumbs.db, .git, etc.) also apply here. Manage them in the Catalog modal.</p>
   
   <div style="text-align: right; border-top: 1px solid #eee; padding-top: 16px;">
     <button>Cancel</button> <button style="font-weight: bold;">Save</button>
@@ -305,15 +305,15 @@ Both excludes and includes use the same three kinds (`filter_rule.kind`):
 - "...by file pattern" — `kind: glob` — matches files by glob pattern at any depth (e.g. `**/*.tmp`, `**/*.jpg`).
 - "...a specific file or path" — `kind: anchored_path` — matches the exact relative path from the sync root (leading `/` anchors to root).
 
-Global excludes (Settings) are exclude-only — there is no global include, since an application-wide allowlist would be nonsensical.
+Catalog-level excludes (Catalog modal) are exclude-only — there is no catalog-level include, since a catalog-wide allowlist would be nonsensical.
 
 ---
 
 ### 3c. Settings
 
-Two sections: Global Excludes and Sync Log Retention. An Appearance section controls the theme.
+Two sections: Appearance and Sync Log Retention. (Catalog-level excludes were moved to the Catalog modal).
 
-**Global Excludes** — application-wide `filter_rule` rows where `mapping_id IS NULL`. They use the same three-kind taxonomy and enable toggle as mapping-level excludes. The seeded OS-artifact defaults are shown pre-populated and are editable.
+**Catalog-level Excludes** — catalog-wide `filter_rule` rows where `mapping_id IS NULL`. They use the same three-kind taxonomy and enable toggle as mapping-level excludes. The seeded OS-artifact defaults are shown pre-populated and are editable. Managed in the Catalog modal.
 
 **Sync Log Retention** — configures how many sync runs to keep per catalog. Pruning runs at app start, cascading to `sync_log_entry` rows.
 
@@ -322,7 +322,7 @@ Two sections: Global Excludes and Sync Log Retention. An Appearance section cont
 <div style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; font-family: sans-serif; max-width: 600px;">
   <h3 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;">Settings</h3>
   
-  <h4>GLOBAL EXCLUDES</h4>
+  <h4>CATALOG-LEVEL EXCLUDES (in Catalog Modal)</h4>
   <p style="font-size: 0.9em; color: #666;">These rules apply to every mapping of every catalog.</p>
   <button style="margin-bottom: 8px;">+ Add Pattern</button>
   <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; text-align: left;">
