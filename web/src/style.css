@@ -666,3 +666,11 @@ tbody tr:hover {
   background: var(--bg-surface);
   color: var(--text-primary);
 }
+
+.drag-over-top {
+  border-top: 2px solid var(--accent-base) !important;
+}
+
+.drag-over-bottom {
+  border-bottom: 2px solid var(--accent-base) !important;
+}

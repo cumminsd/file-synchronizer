@@ -37,6 +37,9 @@
   let showSummaryModal = false;
   let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning', mappingIndex: 1, totalMappings: 1, mappingName: '' };
   
+  let draggedMappingIndex = null;
+  let dragOverIndex = null;
+
   // Scan Results Filters
   let searchQuery = '';
   let statusFilter = 'changed';
@@ -614,6 +617,7 @@
 
   function handleDragStart(e, index) {
     draggedMappingIndex = index;
+    dragOverIndex = index;
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', index);
@@ -621,7 +625,22 @@
   }
 
   function handleDragEnter(e, targetIndex) {
-    if (draggedMappingIndex === null || draggedMappingIndex === targetIndex) {
+    if (draggedMappingIndex === null || dragOverIndex === targetIndex) {
+      return;
+    }
+    dragOverIndex = targetIndex;
+  }
+
+  function handleDragEnd(e) {
+    draggedMappingIndex = null;
+    dragOverIndex = null;
+  }
+
+  async function handleDrop(e, targetIndex) {
+    e.preventDefault();
+    if (draggedMappingIndex === null || targetIndex === null || draggedMappingIndex === targetIndex) {
+      draggedMappingIndex = null;
+      dragOverIndex = null;
       return;
     }
 
@@ -629,16 +648,9 @@
     const [movedItem] = newMappings.splice(draggedMappingIndex, 1);
     newMappings.splice(targetIndex, 0, movedItem);
     mappings = newMappings;
-    draggedMappingIndex = targetIndex;
-  }
-
-  async function handleDrop(e) {
-    e.preventDefault();
-    if (draggedMappingIndex === null) {
-      return;
-    }
-
+    
     draggedMappingIndex = null;
+    dragOverIndex = null;
 
     const orderedIDs = mappings.map(m => m.id);
     try {
@@ -816,11 +828,12 @@
           <!-- svelte-ignore a11y-click-events-have-key-events -->
           <!-- svelte-ignore a11y-no-static-element-interactions -->
           <div 
-            class="mapping-card" 
+            class="mapping-card {dragOverIndex === i ? (draggedMappingIndex !== null && draggedMappingIndex < i ? 'drag-over-bottom' : 'drag-over-top') : ''}" 
             draggable="true"
             on:dragstart={(e) => handleDragStart(e, i)}
+            on:dragend={handleDragEnd}
             on:dragover|preventDefault
-            on:drop|preventDefault={handleDrop}
+            on:drop|preventDefault={(e) => handleDrop(e, i)}
             on:dragenter|preventDefault={(e) => handleDragEnter(e, i)}
             on:click={() => openEditMappingModal(m)} 
             style="cursor: grab; opacity: {m.is_active ? 1 : 0.6};"
