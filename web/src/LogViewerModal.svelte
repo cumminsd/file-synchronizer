@@ -6,6 +6,7 @@
 
   export let show = false;
   export let logId = null;
+  export let mappings = [];
 
   const dispatch = createEventDispatcher();
   let entries = [];
@@ -81,6 +82,12 @@
     if (action.includes('copy')) return 'var(--accent-base)';
     return 'var(--text-secondary)';
   }
+
+  function getMappingName(mappingId) {
+    if (!mappingId) return '';
+    const m = mappings.find(m => m.id === mappingId);
+    return m ? m.name : `Mapping ${mappingId}`;
+  }
 </script>
 
 {#if show}
@@ -123,6 +130,7 @@
           <div style="display: flex; padding: 12px 16px; border-bottom: 1px solid var(--border-color); background: rgba(var(--bg-surface-rgb), 0.5); font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">
             <div style="width: 120px;">Time</div>
             <div style="width: 120px;">Action</div>
+            <div style="width: 150px;">Mapping</div>
             <div style="flex: 1;">Path</div>
           </div>
           
@@ -146,6 +154,9 @@
                     {:else}
                       {entry.action.toUpperCase()}
                     {/if}
+                  </div>
+                  <div style="width: 150px; color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px;" title={getMappingName(entry.mapping_id)}>
+                    {getMappingName(entry.mapping_id)}
                   </div>
                   <div style="flex: 1; font-family: monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                     {entry.file_path}

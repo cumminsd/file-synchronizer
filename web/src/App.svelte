@@ -739,6 +739,7 @@
 <LogViewerModal
   show={showLogViewerModal}
   logId={currentLogId}
+  mappings={mappings}
   on:close={handleLogViewerClose}
 />
 
