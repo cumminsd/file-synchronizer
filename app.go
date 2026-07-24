@@ -453,6 +453,50 @@ func (a *App) DeleteMapping(id int64) error {
 	return a.statePort.DeleteMapping(id)
 }
 
+// DuplicateMapping creates a deep copy of a mapping including filters
+func (a *App) DuplicateMapping(id int64) (MappingDTO, error) {
+	var empty MappingDTO
+
+	// Get original mapping
+	orig, err := a.statePort.GetMapping(id)
+	if err != nil {
+		return empty, fmt.Errorf("failed to get mapping: %v", err)
+	}
+
+	// Create new mapping
+	newMap := *orig
+	newMap.ID = 0
+	newMap.Name = orig.Name + " (Copy)"
+	newMapID, err := a.statePort.CreateMapping(newMap)
+	if err != nil {
+		return empty, fmt.Errorf("failed to create duplicated mapping: %v", err)
+	}
+
+	// Duplicate filters
+	mapFilters, _ := a.statePort.GetFiltersForMapping(id)
+	if len(mapFilters) > 0 {
+		for i := range mapFilters {
+			mapFilters[i].MappingID = &newMapID
+			mapFilters[i].ID = 0
+		}
+		_ = a.statePort.SaveFiltersForMapping(newMapID, mapFilters)
+	}
+
+	// Return the new mapping DTO
+	// We just fetch it using our existing flow so it includes filters
+	mappings, err := a.GetMappings(orig.CatalogID)
+	if err != nil {
+		return empty, err
+	}
+	for _, m := range mappings {
+		if m.ID == newMapID {
+			return m, nil
+		}
+	}
+
+	return empty, fmt.Errorf("duplicated mapping not found")
+}
+
 // RunScan runs a dry run scan to generate a preview. session by scanning the mapping
 func (a *App) RunScan(catalogID int64) (string, error) {
 	ctx, cancel := context.WithCancel(a.ctx)

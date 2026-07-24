@@ -18,12 +18,12 @@ tasks:
   dev:desktop:
     desc: Start the Wails native development server (requires GUI environment)
     cmds:
-      - wails dev -tags webkit2_41 -skipbindings
+      - wails dev -tags webkit2_41
 
   build:
     desc: Build the production desktop binary using Wails
     cmds:
-      - wails build -tags webkit2_41 -skipbindings
+      - wails build -tags webkit2_41
 
   build:linux-packages:
     desc: Build the .deb and .AppImage packages for Linux

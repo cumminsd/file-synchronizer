@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { 
     ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog, DuplicateCatalog,
-    GetMappings, SaveMapping, DeleteMapping, ReorderMappings,
+    GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings,
     RunScan, GetScanResults, Sync, CancelSync,
     GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV 
   } from '../wailsjs/go/main/App.js';
@@ -567,19 +567,40 @@
   async function handleDeleteMapping(id) {
     const confirmed = await promptConfirm("Delete Mapping", "Are you sure you want to delete this mapping? This action cannot be undone.", true);
     if (confirmed) {
-      showMappingModal = false;
+      mappingModalProcessing = true;
+      
+      // Optimistic UI update
       mappings = mappings.filter(m => m.id !== id);
+      showMappingModal = false;
+
       try {
         await DeleteMapping(id);
-        await loadMappings(selectedCatalogId);
       } catch (err) {
+        // If the backend fails, we need to reload to get accurate state
+        mappings = await GetMappings(parseInt(selectedCatalogId));
         promptAlert("Error", "Failed to delete mapping: " + err);
-        await loadMappings(selectedCatalogId);
+      } finally {
+        mappingModalProcessing = false;
       }
     }
   }
 
-  let draggedMappingIndex = null;
+  async function handleDuplicateMapping(id) {
+    try {
+      mappingModalProcessing = true;
+      try {
+        const newMap = await DuplicateMapping(id);
+        mappings = [...mappings, newMap];
+        showMappingModal = false;
+      } catch (err) {
+        promptAlert("Error", "Failed to duplicate mapping: " + err);
+      } finally {
+        mappingModalProcessing = false;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   function handleDragStart(e, index) {
     draggedMappingIndex = index;
@@ -633,10 +654,12 @@
 <MappingModal
   show={showMappingModal}
   mapping={editingMapping}
-  catalogId={selectedCatalogId}
+  processing={mappingModalProcessing}
+  catalogId={selectedCatalogId ? parseInt(selectedCatalogId) : null}
   on:close={() => showMappingModal = false}
   on:save={handleMappingSave}
   on:delete={(e) => handleDeleteMapping(e.detail)}
+  on:duplicate={(e) => handleDuplicateMapping(e.detail)}
   on:error={(e) => promptAlert("Error", e.detail)}
 />
 

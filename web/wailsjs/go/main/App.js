@@ -18,6 +18,10 @@ export function DuplicateCatalog(arg1) {
   return window['go']['main']['App']['DuplicateCatalog'](arg1);
 }
 
+export function DuplicateMapping(arg1) {
+  return window['go']['main']['App']['DuplicateMapping'](arg1);
+}
+
 export function ExportSyncLogCSV(arg1) {
   return window['go']['main']['App']['ExportSyncLogCSV'](arg1);
 }
