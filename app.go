@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -138,6 +140,13 @@ type PreviewItemDTO struct {
 	SourceModified       *time.Time `json:"source_modified"`
 	DestinationModified  *time.Time `json:"destination_modified"`
 	Detail               string     `json:"detail"`
+}
+
+
+type OverlapWarningDTO struct {
+	Mapping1Name string `json:"mapping1_name"`
+	Mapping2Name string `json:"mapping2_name"`
+	Description  string `json:"description"`
 }
 
 type SyncLogDTO struct {
@@ -382,6 +391,89 @@ func (a *App) ReorderMappings(orderedIDs []int64) error {
 	return nil
 }
 
+
+func isSubPath(parent, child string) bool {
+	if parent == "" || child == "" {
+		return false
+	}
+	parent = filepath.Clean(parent)
+	child = filepath.Clean(child)
+
+	parentLower := strings.ToLower(parent)
+	childLower := strings.ToLower(child)
+
+	if parentLower == childLower {
+		return true
+	}
+
+	if !strings.HasSuffix(parentLower, string(os.PathSeparator)) {
+		parentLower += string(os.PathSeparator)
+	}
+
+	return strings.HasPrefix(childLower, parentLower)
+}
+
+// ValidateMapping checks a mapping against existing mappings in its catalog for overlaps.
+func (a *App) ValidateMapping(dto MappingDTO) ([]OverlapWarningDTO, error) {
+	warnings := []OverlapWarningDTO{}
+	mappings, err := a.GetMappings(dto.CatalogID)
+	if err != nil {
+		return warnings, err
+	}
+	
+	for _, m := range mappings {
+		if m.ID == dto.ID || !m.IsActive {
+			continue
+		}
+		
+		srcOverlap := isSubPath(dto.SourcePath, m.SourcePath) || isSubPath(m.SourcePath, dto.SourcePath)
+		dstOverlap := isSubPath(dto.DestinationPath, m.DestinationPath) || isSubPath(m.DestinationPath, dto.DestinationPath)
+		
+		if srcOverlap && dstOverlap {
+			warnings = append(warnings, OverlapWarningDTO{
+				Mapping1Name: dto.Name,
+				Mapping2Name: m.Name,
+				Description:  fmt.Sprintf("Redundant mapping: Paths completely overlap with '%s'.", m.Name),
+			})
+		} else if dstOverlap {
+			warnings = append(warnings, OverlapWarningDTO{
+				Mapping1Name: dto.Name,
+				Mapping2Name: m.Name,
+				Description:  fmt.Sprintf("Destination conflict: Both map to overlapping destinations ('%s' and '%s').", dto.DestinationPath, m.DestinationPath),
+			})
+		}
+	}
+	return warnings, nil
+}
+
+func (a *App) checkCatalogOverlaps(catalogID int64) error {
+	mappings, err := a.GetMappings(catalogID)
+	if err != nil {
+		return err
+	}
+	for i, m1 := range mappings {
+		if !m1.IsActive {
+			continue
+		}
+		for j := i + 1; j < len(mappings); j++ {
+			m2 := mappings[j]
+			if !m2.IsActive {
+				continue
+			}
+			
+			srcOverlap := isSubPath(m1.SourcePath, m2.SourcePath) || isSubPath(m2.SourcePath, m1.SourcePath)
+			dstOverlap := isSubPath(m1.DestinationPath, m2.DestinationPath) || isSubPath(m2.DestinationPath, m1.DestinationPath)
+			
+			if srcOverlap && dstOverlap {
+				return fmt.Errorf("redundant overlap detected between active mappings '%s' and '%s'", m1.Name, m2.Name)
+			} else if dstOverlap {
+				return fmt.Errorf("destination overlap (fan-in conflict) detected between active mappings '%s' and '%s'", m1.Name, m2.Name)
+			}
+		}
+	}
+	return nil
+}
+
 // SaveMapping creates or updates a mapping.
 func (a *App) SaveMapping(dto MappingDTO) (MappingDTO, error) {
 	m := port.Mapping{
@@ -499,6 +591,10 @@ func (a *App) DuplicateMapping(id int64) (MappingDTO, error) {
 
 // RunScan runs a dry run scan to generate a preview. session by scanning the mapping
 func (a *App) RunScan(catalogID int64) (string, error) {
+	if err := a.checkCatalogOverlaps(catalogID); err != nil {
+		return "", fmt.Errorf("cannot run scan: %v", err)
+	}
+
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.syncMu.Lock()
 	a.syncCancel = cancel

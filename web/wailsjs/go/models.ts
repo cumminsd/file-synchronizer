@@ -111,6 +111,22 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class OverlapWarningDTO {
+	    mapping1_name: string;
+	    mapping2_name: string;
+	    description: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OverlapWarningDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapping1_name = source["mapping1_name"];
+	        this.mapping2_name = source["mapping2_name"];
+	        this.description = source["description"];
+	    }
+	}
 	export class PreviewItemDTO {
 	    id: number;
 	    mapping_name: string;

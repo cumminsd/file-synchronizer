@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { 
     ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog, DuplicateCatalog,
-    GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings,
+    GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings, ValidateMapping,
     RunScan, GetScanResults, Sync, CancelSync,
     GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV 
   } from '../wailsjs/go/main/App.js';
@@ -530,8 +530,18 @@
   async function handleMappingSave(event) {
     const m = event.detail;
     try {
-      // Force the catalog ID to ensure it is never lost
       m.catalog_id = selectedCatalogId;
+      const warnings = await ValidateMapping(m);
+      if (warnings && warnings.length > 0) {
+        let msg = "This mapping has potential overlaps with other mappings:\n\n";
+        warnings.forEach(w => msg += `- ${w.description}\n`);
+        msg += "\nDo you still want to save it?";
+        const confirmed = await promptConfirm("Mapping Overlap Detected", msg, true);
+        if (!confirmed) {
+          return;
+        }
+      }
+
       await SaveMapping(m);
       showMappingModal = false;
       await loadMappings(selectedCatalogId);
