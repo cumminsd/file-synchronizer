@@ -137,10 +137,8 @@ export namespace main {
 	    size_bytes: number;
 	    source_size_bytes: number;
 	    destination_size_bytes: number;
-	    // Go type: time
-	    source_modified?: any;
-	    // Go type: time
-	    destination_modified?: any;
+	    source_modified?: string;
+	    destination_modified?: string;
 	    detail: string;
 	
 	    static createFrom(source: any = {}) {
@@ -158,36 +156,16 @@ export namespace main {
 	        this.size_bytes = source["size_bytes"];
 	        this.source_size_bytes = source["source_size_bytes"];
 	        this.destination_size_bytes = source["destination_size_bytes"];
-	        this.source_modified = this.convertValues(source["source_modified"], null);
-	        this.destination_modified = this.convertValues(source["destination_modified"], null);
+	        this.source_modified = source["source_modified"];
+	        this.destination_modified = source["destination_modified"];
 	        this.detail = source["detail"];
 	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class SyncLogDTO {
 	    id: number;
 	    catalog_id: number;
-	    // Go type: time
-	    started_at: any;
-	    // Go type: time
-	    finished_at?: any;
+	    started_at: string;
+	    finished_at?: string;
 	    status: string;
 	    files_copied: number;
 	    files_deleted: number;
@@ -204,8 +182,8 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.catalog_id = source["catalog_id"];
-	        this.started_at = this.convertValues(source["started_at"], null);
-	        this.finished_at = this.convertValues(source["finished_at"], null);
+	        this.started_at = source["started_at"];
+	        this.finished_at = source["finished_at"];
 	        this.status = source["status"];
 	        this.files_copied = source["files_copied"];
 	        this.files_deleted = source["files_deleted"];
@@ -214,31 +192,12 @@ export namespace main {
 	        this.files_errored = source["files_errored"];
 	        this.error_message = source["error_message"];
 	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class SyncLogEntryDTO {
 	    id: number;
 	    sync_log_id: number;
 	    mapping_id: number;
-	    // Go type: time
-	    timestamp: any;
+	    timestamp: string;
 	    action: string;
 	    was_conflict: boolean;
 	    file_path: string;
@@ -253,30 +212,12 @@ export namespace main {
 	        this.id = source["id"];
 	        this.sync_log_id = source["sync_log_id"];
 	        this.mapping_id = source["mapping_id"];
-	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.timestamp = source["timestamp"];
 	        this.action = source["action"];
 	        this.was_conflict = source["was_conflict"];
 	        this.file_path = source["file_path"];
 	        this.detail = source["detail"];
 	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class SyncSummary {
 	    files_copied: number;

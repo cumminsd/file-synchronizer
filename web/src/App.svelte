@@ -782,11 +782,8 @@
           <option disabled>No Catalogs Found</option>
         {/if}
       </select>
-      <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Catalog Settings"><Settings size={16} /></button>
-      
-      <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 8px;"></div>
-      
-      <button class="btn" on:click={openNewCatalogModal}><Plus size={16} /> New Catalog</button>
+      <button class="btn-icon" on:click={openEditCatalogModal} disabled={!selectedCatalogId} title="Edit Catalog"><Edit2 size={16} /></button>
+      <button class="btn-icon" on:click={openNewCatalogModal} title="New Catalog"><Plus size={16} /></button>
       
       <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 8px;"></div>
 

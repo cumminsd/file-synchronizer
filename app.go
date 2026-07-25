@@ -144,8 +144,8 @@ type PreviewItemDTO struct {
 	SizeBytes            int64      `json:"size_bytes"`
 	SourceSizeBytes      int64      `json:"source_size_bytes"`
 	DestinationSizeBytes int64      `json:"destination_size_bytes"`
-	SourceModified       *time.Time `json:"source_modified"`
-	DestinationModified  *time.Time `json:"destination_modified"`
+	SourceModified       *time.Time `json:"source_modified" ts_type:"string"`
+	DestinationModified  *time.Time `json:"destination_modified" ts_type:"string"`
 	Detail               string     `json:"detail"`
 }
 
@@ -159,8 +159,8 @@ type OverlapWarningDTO struct {
 type SyncLogDTO struct {
 	ID              int64      `json:"id"`
 	CatalogID       int64      `json:"catalog_id"`
-	StartedAt       time.Time  `json:"started_at"`
-	FinishedAt      *time.Time `json:"finished_at"`
+	StartedAt       time.Time  `json:"started_at" ts_type:"string"`
+	FinishedAt      *time.Time `json:"finished_at" ts_type:"string"`
 	Status          string     `json:"status"`
 	FilesCopied     int        `json:"files_copied"`
 	FilesDeleted    int        `json:"files_deleted"`
@@ -174,7 +174,7 @@ type SyncLogEntryDTO struct {
 	ID          int64     `json:"id"`
 	SyncLogID   int64     `json:"sync_log_id"`
 	MappingID   int64     `json:"mapping_id"`
-	Timestamp   time.Time `json:"timestamp"`
+	Timestamp   time.Time `json:"timestamp" ts_type:"string"`
 	Action      string    `json:"action"`
 	WasConflict bool      `json:"was_conflict"`
 	FilePath    string    `json:"file_path"`
