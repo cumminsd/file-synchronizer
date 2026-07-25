@@ -12,6 +12,8 @@ export function DuplicateCatalog(arg1:number):Promise<main.CatalogDTO>;
 
 export function DuplicateMapping(arg1:number):Promise<main.MappingDTO>;
 
+export function ExportData():Promise<string>;
+
 export function ExportSyncLogCSV(arg1:number):Promise<void>;
 
 export function GetMappings(arg1:number):Promise<Array<main.MappingDTO>>;
@@ -25,6 +27,8 @@ export function GetSyncLogEntries(arg1:number,arg2:number,arg3:number):Promise<A
 export function GetSyncLogs(arg1:number,arg2:number):Promise<Array<main.SyncLogDTO>>;
 
 export function GetVersion():Promise<string>;
+
+export function ImportData():Promise<string>;
 
 export function ListCatalogs():Promise<Array<main.CatalogDTO>>;
 

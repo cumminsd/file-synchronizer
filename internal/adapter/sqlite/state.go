@@ -246,6 +246,35 @@ func (s *StateAdapter) SaveFiltersForCatalog(catalogID int64, filters []port.Fil
 	return tx.Commit()
 }
 
+func (s *StateAdapter) SaveGlobalExcludes(filters []port.FilterRule) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	
+	if _, err := tx.Exec(`DELETE FROM filter_rule WHERE mapping_id IS NULL AND catalog_id IS NULL`); err != nil {
+		tx.Rollback() //nolint:errcheck
+		return fmt.Errorf("failed to delete existing global excludes: %w", err)
+	}
+
+	stmt, err := tx.Prepare(`INSERT INTO filter_rule (mapping_id, catalog_id, mode, pattern, kind, description, enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		tx.Rollback() //nolint:errcheck
+		return fmt.Errorf("failed to prepare statement: %w", err)
+	}
+	defer stmt.Close() //nolint:errcheck
+
+	for i, f := range filters {
+		_, err := stmt.Exec(nil, nil, f.Mode, f.Pattern, f.Kind, f.Description, 1, i)
+		if err != nil {
+			tx.Rollback() //nolint:errcheck
+			return fmt.Errorf("failed to insert global filter: %w", err)
+		}
+	}
+
+	return tx.Commit()
+}
+
 // -- File State Management --
 
 func (a *StateAdapter) GetFileState(mappingID int64, side string, relativePath string) (*port.FileState, error) {
@@ -545,4 +574,22 @@ func (a *StateAdapter) SetSetting(key string, value string) error {
 		updated_at = CURRENT_TIMESTAMP
 	`, key, value)
 	return err
+}
+
+func (a *StateAdapter) GetAllSettings() (map[string]string, error) {
+	rows, err := a.db.Query("SELECT key, value FROM app_setting")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck
+
+	settings := make(map[string]string)
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		settings[key] = value
+	}
+	return settings, nil
 }

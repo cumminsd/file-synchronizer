@@ -387,7 +387,7 @@
         return;
       }
 
-      const destFilesCount = scanResults.filter(i => i.status !== 'new').length;
+      const destFilesCount = scanProgress.destCount || scanResults.filter(i => i.status !== 'new').length;
       const deleteCount = scanResults.filter(i => i.chosen_action === 'delete_dest').length;
       
       if (destFilesCount > 0 && deleteCount > 0) {
@@ -695,6 +695,7 @@
   on:close={() => showSettingsModal = false}
   on:save={handleSettingsSave}
   on:error={(e) => promptAlert("Error", e.detail)}
+  on:success={(e) => promptAlert("Export Successful", e.detail)}
 />
 
 <HelpModal
@@ -931,9 +932,11 @@
             </div>
 
             <div>
-              <button class="btn btn-primary" on:click={startSync} disabled={isSyncing || itemsToProcessCount === 0}>
+              <button class="btn btn-primary" on:click={startSync} disabled={isSyncing || (itemsToProcessCount === 0 && updateStateCount === 0)}>
                 {#if isSyncing}
                   <Save size={16} /> {isDryRun ? 'Simulating...' : 'Synchronizing...'}
+                {:else if itemsToProcessCount === 0 && updateStateCount > 0}
+                  <Save size={16} /> {isDryRun ? 'Simulating...' : 'Update Database'}
                 {:else}
                   <Play size={16} /> {isDryRun ? 'Run Simulation' : 'Execute Sync'}
                 {/if}

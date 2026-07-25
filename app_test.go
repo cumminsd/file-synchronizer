@@ -26,7 +26,7 @@ func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter)
 	logPort := sqlite.NewLogAdapter(db)
 	syncEngine := engine.NewSyncEngine(statePort)
 	storageFactory := storage.NewDefaultStorageFactory()
-	app := NewApp(statePort, logPort, syncEngine, storageFactory, nil, "0.1.0-test")
+	app := NewApp(statePort, logPort, syncEngine, storageFactory, nil, "0.1.0-test", "")
 	app.isTest = true
 	app.startup(context.Background())
 

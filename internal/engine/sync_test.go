@@ -440,6 +440,7 @@ func (m *MockStatePort) GetFiltersForCatalog(catalogID int64) ([]port.FilterRule
 func (m *MockStatePort) GetFiltersForMapping(mappingID int64) ([]port.FilterRule, error) { return nil, nil }
 func (m *MockStatePort) SaveFiltersForCatalog(catalogID int64, filters []port.FilterRule) error { return nil }
 func (m *MockStatePort) SaveFiltersForMapping(mappingID int64, filters []port.FilterRule) error { return nil }
+func (m *MockStatePort) SaveGlobalExcludes(filters []port.FilterRule) error { return nil }
 func (m *MockStatePort) GetFileState(mappingID int64, side string, relativePath string) (*port.FileState, error) { return nil, nil }
 func (m *MockStatePort) SaveFileState(state port.FileState) error { return nil }
 func (m *MockStatePort) SavePreviewItems(items []port.PreviewItem) error { return nil }
@@ -455,4 +456,5 @@ func (m *MockStatePort) UpdatePreviewItemAction(id int64, action string) error {
 func (m *MockStatePort) UpdatePreviewItemActions(actions map[int64]string) error { return nil }
 func (m *MockStatePort) DeletePreview(previewID string) error { return nil }
 func (m *MockStatePort) GetSetting(key string) (string, error) { return "", nil }
-func (m *MockStatePort) SetSetting(key string, value string) error { return nil }
+func (m *MockStatePort) SetSetting(key, value string) error { return nil }
+func (m *MockStatePort) GetAllSettings() (map[string]string, error) { return nil, nil }

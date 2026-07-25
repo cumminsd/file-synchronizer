@@ -97,7 +97,7 @@ func main() {
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	// Create an instance of the app structure (Wails backend bridge)
-	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore, Version)
+	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore, Version, appDataDir)
 
 	// Create application with options
 	err = wails.Run(&options.App{

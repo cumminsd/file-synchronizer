@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher, onMount } from 'svelte';
-  import { X } from 'lucide-svelte';
-  import { GetSetting, SetSetting } from '../wailsjs/go/main/App.js';
+  import { X, Download, Upload } from 'lucide-svelte';
+  import { GetSetting, SetSetting, ExportData, ImportData } from '../wailsjs/go/main/App.js';
 
   export let show = false;
 
@@ -44,6 +44,29 @@
 
   function handleClose() {
     dispatch('close');
+  }
+
+  async function handleExport() {
+    try {
+      const result = await ExportData();
+      if (result !== "Cancelled") {
+        dispatch('success', result);
+      }
+    } catch (err) {
+      dispatch('error', "Failed to export data: " + err);
+    }
+  }
+
+  async function handleImport() {
+    try {
+      const result = await ImportData();
+      if (result !== "Cancelled") {
+        dispatch('success', result);
+        handleClose();
+      }
+    } catch (err) {
+      dispatch('error', "Failed to import data: " + err);
+    }
   }
 </script>
 
@@ -113,9 +136,19 @@
         </div>
       </div>
 
-      <div class="modal-footer">
-        <button class="btn" on:click={handleClose}>Cancel</button>
-        <button class="btn btn-primary" on:click={handleSave}>Save Settings</button>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" on:click={handleExport} style="display: flex; align-items: center; gap: 8px;">
+            <Download size={16} /> Export
+          </button>
+          <button class="btn" on:click={handleImport} style="display: flex; align-items: center; gap: 8px;">
+            <Upload size={16} /> Import
+          </button>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" on:click={handleClose}>Cancel</button>
+          <button class="btn btn-primary" on:click={handleSave}>Save Settings</button>
+        </div>
       </div>
     </div>
   </div>

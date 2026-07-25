@@ -34,10 +34,10 @@ type App struct {
 	isTest         bool
 	secretStore    port.SecretStore
 	version        string
+	appDataDir     string
 }
 
-// NewApp creates a new App application struct
-func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string) *App {
+func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string, appDataDir string) *App {
 	return &App{
 		statePort:      state,
 		logPort:        logP,
@@ -45,6 +45,7 @@ func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port
 		storageFactory: sf,
 		secretStore:    sec,
 		version:        version,
+		appDataDir:     appDataDir,
 	}
 }
 
@@ -423,6 +424,22 @@ func isSubPath(parent, child string) bool {
 // ValidateMapping checks a mapping against existing mappings in its catalog for overlaps.
 func (a *App) ValidateMapping(dto MappingDTO) ([]OverlapWarningDTO, error) {
 	warnings := []OverlapWarningDTO{}
+	
+	if isSubPath(dto.SourcePath, a.appDataDir) || isSubPath(a.appDataDir, dto.SourcePath) {
+		warnings = append(warnings, OverlapWarningDTO{
+			Mapping1Name: dto.Name,
+			Mapping2Name: "System Configuration",
+			Description:  "Source path overlaps with the application's internal database directory. You should exclude this or choose a different path to prevent syncing issues with app state.",
+		})
+	}
+	if isSubPath(dto.DestinationPath, a.appDataDir) || isSubPath(a.appDataDir, dto.DestinationPath) {
+		warnings = append(warnings, OverlapWarningDTO{
+			Mapping1Name: dto.Name,
+			Mapping2Name: "System Configuration",
+			Description:  "Destination path overlaps with the application's internal database directory. You should exclude this or choose a different path to prevent syncing issues with app state.",
+		})
+	}
+	
 	mappings, err := a.GetMappings(dto.CatalogID)
 	if err != nil {
 		return warnings, err
@@ -1192,4 +1209,186 @@ func (a *App) ExportSyncLogCSV(syncLogID int64) error {
 	}
 
 	return nil
+}
+
+type ExportDataDTO struct {
+	Catalogs []CatalogDTO      `json:"catalogs"`
+	Mappings []MappingDTO      `json:"mappings"`
+	Filters  []port.FilterRule `json:"filters"`
+	Settings map[string]string `json:"settings"`
+}
+
+func (a *App) ExportData() (string, error) {
+	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Export File Synchronizer Data",
+		DefaultFilename: fmt.Sprintf("file-sync-export-%s.json", time.Now().Format("20060102-150405")),
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if filepath == "" {
+		return "Cancelled", nil
+	}
+
+	var data ExportDataDTO
+	
+	settings, err := a.statePort.GetAllSettings()
+	if err != nil {
+		return "", err
+	}
+	data.Settings = settings
+
+	catalogs, err := a.ListCatalogs()
+	if err != nil {
+		return "", err
+	}
+	data.Catalogs = catalogs
+
+	for _, cat := range catalogs {
+		filters, _ := a.statePort.GetFiltersForCatalog(cat.ID)
+		data.Filters = append(data.Filters, filters...)
+
+		mappings, _ := a.GetMappings(cat.ID)
+		data.Mappings = append(data.Mappings, mappings...)
+
+		for _, m := range mappings {
+			mFilters, _ := a.statePort.GetFiltersForMapping(m.ID)
+			data.Filters = append(data.Filters, mFilters...)
+		}
+	}
+
+	gFilters, _ := a.statePort.GetGlobalExcludes()
+	data.Filters = append(data.Filters, gFilters...)
+
+	jsonData, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return "", err
+	}
+
+	err = os.WriteFile(filepath, jsonData, 0644)
+	if err != nil {
+		return "", err
+	}
+
+	return "Exported successfully", nil
+}
+
+func (a *App) ImportData() (string, error) {
+	filepath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Import File Synchronizer Data",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if filepath == "" {
+		return "Cancelled", nil
+	}
+
+	jsonData, err := os.ReadFile(filepath)
+	if err != nil {
+		return "", err
+	}
+
+	var data ExportDataDTO
+	if err := json.Unmarshal(jsonData, &data); err != nil {
+		return "", err
+	}
+
+	// 1. Settings
+	for k, v := range data.Settings {
+		if err := a.statePort.SetSetting(k, v); err != nil {
+			return "", fmt.Errorf("failed to import setting %s: %v", k, err)
+		}
+	}
+
+	catalogIDMap := make(map[int64]int64)
+	mappingIDMap := make(map[int64]int64)
+
+	// 2. Import Catalogs
+	for _, c := range data.Catalogs {
+		oldID := c.ID
+		newCat, err := a.SaveCatalog(CatalogDTO{
+			Name:            c.Name + " (Imported)",
+			Description:     c.Description,
+			SyncMode:        c.SyncMode,
+			CaseSensitivity: c.CaseSensitivity,
+		})
+		if err != nil {
+			return "", fmt.Errorf("failed to import catalog %s: %v", c.Name, err)
+		}
+		catalogIDMap[oldID] = newCat.ID
+	}
+
+	// 3. Import Mappings
+	for _, m := range data.Mappings {
+		oldID := m.ID
+		newCatID, ok := catalogIDMap[m.CatalogID]
+		if !ok {
+			continue
+		}
+		newMap, err := a.SaveMapping(MappingDTO{
+			CatalogID:          newCatID,
+			Name:               m.Name,
+			SourceType:         m.SourceType,
+			SourcePath:         m.SourcePath,
+			DestinationType:    m.DestinationType,
+			DestinationPath:    m.DestinationPath,
+			ComparisonStrategy: m.ComparisonStrategy,
+			IsActive:           m.IsActive,
+			SortOrder:          m.SortOrder,
+		})
+		if err != nil {
+			return "", fmt.Errorf("failed to import mapping %s: %v", m.Name, err)
+		}
+		mappingIDMap[oldID] = newMap.ID
+	}
+
+	// 4. Import Filters
+	catalogFilters := make(map[int64][]port.FilterRule)
+	mappingFilters := make(map[int64][]port.FilterRule)
+	var globalFilters []port.FilterRule
+
+	for _, f := range data.Filters {
+		// Only set mappingID and catalogID pointers if they point to the newly created IDs.
+		// Since we're using SaveFiltersForCatalog and SaveFiltersForMapping, the DB adapter 
+		// actually ignores these fields and explicitly overrides them based on the parent ID.
+		// However, it's good practice to set them correctly anyway.
+		if f.CatalogID != nil {
+			if newCatID, ok := catalogIDMap[*f.CatalogID]; ok {
+				f.CatalogID = &newCatID
+				catalogFilters[newCatID] = append(catalogFilters[newCatID], f)
+			}
+		} else if f.MappingID != nil {
+			if newMapID, ok := mappingIDMap[*f.MappingID]; ok {
+				f.MappingID = &newMapID
+				mappingFilters[newMapID] = append(mappingFilters[newMapID], f)
+			}
+		} else {
+			globalFilters = append(globalFilters, f)
+		}
+	}
+
+	for catID, filters := range catalogFilters {
+		if err := a.statePort.SaveFiltersForCatalog(catID, filters); err != nil {
+			return "", fmt.Errorf("failed to import catalog filters: %v", err)
+		}
+	}
+	for mapID, filters := range mappingFilters {
+		if err := a.statePort.SaveFiltersForMapping(mapID, filters); err != nil {
+			return "", fmt.Errorf("failed to import mapping filters: %v", err)
+		}
+	}
+	if len(globalFilters) > 0 {
+		if err := a.statePort.SaveGlobalExcludes(globalFilters); err != nil {
+			return "", fmt.Errorf("failed to import global filters: %v", err)
+		}
+	}
+
+	return "Import successful. Please restart the application to see all changes.", nil
 }

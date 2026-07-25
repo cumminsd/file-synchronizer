@@ -84,6 +84,7 @@ type StatePort interface {
 	GetFiltersForMapping(mappingID int64) ([]FilterRule, error)
 	SaveFiltersForCatalog(catalogID int64, filters []FilterRule) error
 	SaveFiltersForMapping(mappingID int64, filters []FilterRule) error
+	SaveGlobalExcludes(filters []FilterRule) error
 
 	// File State management
 	GetFileState(mappingID int64, side string, relativePath string) (*FileState, error)
@@ -105,4 +106,5 @@ type StatePort interface {
 	// App Settings
 	GetSetting(key string) (string, error)
 	SetSetting(key string, value string) error
+	GetAllSettings() (map[string]string, error)
 }

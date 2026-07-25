@@ -22,6 +22,10 @@ export function DuplicateMapping(arg1) {
   return window['go']['main']['App']['DuplicateMapping'](arg1);
 }
 
+export function ExportData() {
+  return window['go']['main']['App']['ExportData']();
+}
+
 export function ExportSyncLogCSV(arg1) {
   return window['go']['main']['App']['ExportSyncLogCSV'](arg1);
 }
@@ -48,6 +52,10 @@ export function GetSyncLogs(arg1, arg2) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function ImportData() {
+  return window['go']['main']['App']['ImportData']();
 }
 
 export function ListCatalogs() {
