@@ -101,7 +101,7 @@ func main() {
 
 	// Create application with options
 	err = wails.Run(&options.App{
-		Title:  "File Synchronizer",
+		Title:  fmt.Sprintf("File Synchronizer v%s", Version),
 		Width:  1024,
 		Height: 768,
 		AssetServer: &assetserver.Options{

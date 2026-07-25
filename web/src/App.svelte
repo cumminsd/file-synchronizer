@@ -698,7 +698,8 @@
 />
 
 <HelpModal
-  show={showHelpModal}
+  bind:show={showHelpModal}
+  version={appVersion}
   on:close={() => showHelpModal = false}
 />
 
@@ -881,11 +882,6 @@
             <Search size={18} /> Analyze Files
           {/if}
         </button>
-        {#if appVersion}
-          <div style="text-align: center; margin-top: 12px; font-size: 0.75rem; color: var(--text-muted); user-select: none;">
-            v{appVersion}
-          </div>
-        {/if}
       </div>
     </div>
 

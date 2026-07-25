@@ -3,6 +3,7 @@
   import { X, HelpCircle, Filter, BookOpen, Layers, FileText } from 'lucide-svelte';
   
   export let show = false;
+  export let version = '';
 
   const dispatch = createEventDispatcher();
 
@@ -21,8 +22,14 @@
 {#if show}
 <div class="modal-backdrop" on:click={handleBackdropClick} role="dialog" aria-modal="true" tabindex="-1" on:keydown={(e) => e.key === 'Escape' && close()}>
   <div class="modal-content help-modal">
-    <div class="modal-header">
-      <h2><HelpCircle size={20} style="vertical-align: middle; margin-right: 8px;" /> Application Help & Guide</h2>
+    <div class="modal-header" style="align-items: center;">
+      <h2 style="display: flex; align-items: center; gap: 8px;">
+        <HelpCircle size={20} /> 
+        Application Help & Guide
+        {#if version}
+          <span style="font-size: 0.75rem; background: var(--bg-tertiary); padding: 2px 6px; border-radius: 4px; color: var(--text-secondary); margin-left: 8px; font-weight: normal;">v{version}</span>
+        {/if}
+      </h2>
       <button class="btn-icon" on:click={close} aria-label="Close modal"><X size={20} /></button>
     </div>
 
