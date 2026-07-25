@@ -46,6 +46,10 @@ export function GetSyncLogs(arg1, arg2) {
   return window['go']['main']['App']['GetSyncLogs'](arg1, arg2);
 }
 
+export function GetVersion() {
+  return window['go']['main']['App']['GetVersion']();
+}
+
 export function ListCatalogs() {
   return window['go']['main']['App']['ListCatalogs']();
 }

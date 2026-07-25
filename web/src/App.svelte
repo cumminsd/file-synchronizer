@@ -4,7 +4,7 @@
     ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog, DuplicateCatalog,
     GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings, ValidateMapping,
     RunScan, GetScanResults, Sync, CancelSync,
-    GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV 
+    GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV, GetVersion
   } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
@@ -49,7 +49,7 @@
   $: filteredResults = scanResults.filter(item => {
     let matchesStatus = true;
     if (statusFilter === 'changed') {
-      matchesStatus = item.status !== 'unchanged';
+      matchesStatus = item.status !== 'unchanged' || (item.chosen_action !== 'skip' && item.chosen_action !== 'update_state');
     } else if (statusFilter !== 'all') {
       matchesStatus = item.status === statusFilter;
     }
@@ -179,8 +179,13 @@
   let isDarkMode = true; // Default
   let isDryRun = true;   // Default
   let currentSessionId = null;
+  let appVersion = '';
 
   onMount(async () => {
+    try {
+      appVersion = await GetVersion();
+    } catch(e) {}
+
     // Load UI Preferences from Backend Database
     try {
       const theme = await GetSetting('ui.theme');
@@ -876,6 +881,11 @@
             <Search size={18} /> Analyze Files
           {/if}
         </button>
+        {#if appVersion}
+          <div style="text-align: center; margin-top: 12px; font-size: 0.75rem; color: var(--text-muted); user-select: none;">
+            v{appVersion}
+          </div>
+        {/if}
       </div>
     </div>
 

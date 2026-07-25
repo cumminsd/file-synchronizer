@@ -67,8 +67,17 @@
     return action.charAt(0).toUpperCase() + action.slice(1).replace(/_/g, ' ');
   }
 
-  $: percentage = data.total_bytes > 0 ? Math.round((data.processed_bytes / data.total_bytes) * 100) : (data.total_items > 0 ? Math.round((data.processed_items / data.total_items) * 100) : 0);
-  $: filePercentage = data.current_file_size > 0 ? Math.round((data.current_file_processed_bytes / data.current_file_size) * 100) : 0;
+  $: percentage = (() => {
+    if (data.total_bytes > 0) {
+      if (data.processed_bytes >= data.total_bytes) return 100;
+      return Math.min(99, Math.floor((data.processed_bytes / data.total_bytes) * 100));
+    } else if (data.total_items > 0) {
+      if (data.processed_items >= data.total_items) return 100;
+      return Math.min(99, Math.floor((data.processed_items / data.total_items) * 100));
+    }
+    return 0;
+  })();
+  $: filePercentage = data.current_file_size > 0 ? Math.round((data.current_file_processed_bytes / data.current_file_size) * 100) : (data.current_file_size === 0 && data.current_file_processed_bytes === 0 && data.current_file ? 100 : 0);
 </script>
 
 {#if show}
@@ -105,7 +114,13 @@
           {#if data.current_file}
             <div style="color: var(--text-muted); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: flex-end;">
               <span>{formatAction(data.action)}:</span>
-              <span style="font-size: 11px;">{formatBytes(data.current_file_processed_bytes)} / {formatBytes(data.current_file_size)} ({filePercentage}%)</span>
+              <span style="font-size: 11px;">
+                {#if filePercentage >= 100 || (data.current_file_size === 0 && data.current_file_processed_bytes === 0)}
+                  Complete
+                {:else}
+                  {formatBytes(data.current_file_processed_bytes)} / {formatBytes(data.current_file_size)} ({filePercentage}%)
+                {/if}
+              </span>
             </div>
             <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px;" title={data.current_file}>{data.current_file}</div>
             <div style="width: 100%; height: 4px; background: rgba(0, 0, 0, 0.2); border-radius: 2px; overflow: hidden;">

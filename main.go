@@ -53,6 +53,9 @@ func getAppDataDir() (string, error) {
 	return dir, nil
 }
 
+// Version of the application. Can be set via ldflags during build.
+var Version = "0.1.0-dev"
+
 func main() {
 	// 1. Resolve configuration paths
 	appDataDir, err := getAppDataDir()
@@ -94,7 +97,7 @@ func main() {
 	storageFactory := storage.NewDefaultStorageFactory()
 
 	// Create an instance of the app structure (Wails backend bridge)
-	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore)
+	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore, Version)
 
 	// Create application with options
 	err = wails.Run(&options.App{

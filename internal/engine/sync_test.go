@@ -447,10 +447,12 @@ func (m *MockStatePort) GetPreviewItems(previewID string, offset, limit int) ([]
 	return nil, nil
 }
 func (m *MockStatePort) GetMappingsInPreview(previewID string) ([]int64, error) { return nil, nil }
+func (m *MockStatePort) GetSyncTotals(previewID string) (int, int, int64, error) { return 0, 0, 0, nil }
 func (m *MockStatePort) GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]port.PreviewItem, error) {
 	return nil, nil
 }
 func (m *MockStatePort) UpdatePreviewItemAction(id int64, action string) error { return nil }
+func (m *MockStatePort) UpdatePreviewItemActions(actions map[int64]string) error { return nil }
 func (m *MockStatePort) DeletePreview(previewID string) error { return nil }
 func (m *MockStatePort) GetSetting(key string) (string, error) { return "", nil }
 func (m *MockStatePort) SetSetting(key string, value string) error { return nil }

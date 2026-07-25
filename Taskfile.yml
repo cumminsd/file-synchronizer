@@ -25,6 +25,11 @@ tasks:
     cmds:
       - wails build -tags webkit2_41
 
+  release:
+    desc: Lock version, build production binary, and increment to next dev version
+    cmds:
+      - ./scripts/release.sh
+
   build:linux-packages:
     desc: Build the .deb and .AppImage packages for Linux
     deps: [build]

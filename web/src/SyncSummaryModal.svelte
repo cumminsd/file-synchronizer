@@ -1,5 +1,5 @@
 <script>
-  import { CheckCircle, AlertCircle, RefreshCw, FileText, Trash2, ArrowRight } from 'lucide-svelte';
+  import { CheckCircle, AlertCircle, RefreshCw, FileText, Trash2, ArrowRight, Clock } from 'lucide-svelte';
   import { createEventDispatcher } from 'svelte';
 
   export let show = false;
@@ -18,11 +18,23 @@
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
+
+  function formatDuration(seconds) {
+    if (!seconds) return '< 1s';
+    seconds = Math.round(seconds);
+    if (seconds < 1) return '< 1s';
+    if (seconds < 60) return `${seconds}s`;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    if (m < 60) return `${m}m ${s}s`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
 </script>
 
 {#if show && summary}
   <div class="modal-backdrop" on:click|self={handleClose}>
-    <div class="modal-content" style="width: 500px;">
+    <div class="modal-content" style="width: 600px;">
       <div class="modal-header">
         <h2 style="display: flex; align-items: center; gap: 8px; color: {summary.status === 'success' ? 'var(--success-base)' : (summary.status === 'cancelled' ? 'var(--warning-base)' : 'var(--error-base)')}">
           {#if summary.status === 'success'}
@@ -45,7 +57,7 @@
           </div>
         {/if}
 
-        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px;">
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 24px;">
           <!-- Copied Stat -->
           <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 8px; text-align: center;">
             <div style="display: flex; justify-content: center; margin-bottom: 8px; color: var(--accent-base);">
@@ -97,6 +109,22 @@
             </div>
             <div style="font-size: 12px; color: {summary.files_errored > 0 ? 'var(--error-base)' : 'var(--text-muted)'};">
               {summary.files_errored > 0 ? 'Click to view log' : 'No errors'}
+            </div>
+          </div>
+
+          <!-- Duration Stat -->
+          <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 8px; text-align: center;">
+            <div style="display: flex; justify-content: center; margin-bottom: 8px; color: var(--accent-base);">
+              <Clock size={24} />
+            </div>
+            <div style="font-size: 24px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">
+              {formatDuration(summary.duration_seconds)}
+            </div>
+            <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 4px;">
+              Time Taken
+            </div>
+            <div style="font-size: 12px; color: var(--text-muted);">
+              Total Duration
             </div>
           </div>
         </div>

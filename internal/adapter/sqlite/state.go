@@ -439,10 +439,26 @@ func (a *StateAdapter) GetMappingsInPreview(previewID string) ([]int64, error) {
 	return mappings, nil
 }
 
+func (a *StateAdapter) GetSyncTotals(previewID string) (int, int, int64, error) {
+	query := `SELECT 
+		COUNT(*),
+		COALESCE(SUM(CASE WHEN chosen_action IN ('copy_to_dest', 'copy_to_source', 'delete_dest', 'delete_source') THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN chosen_action IN ('copy_to_dest', 'copy_to_source') THEN size_bytes ELSE 0 END), 0)
+	FROM preview_item 
+	WHERE preview_id = ?`
+	
+	var totalScanned int
+	var totalItems int
+	var totalBytes int64
+	
+	err := a.db.QueryRow(query, previewID).Scan(&totalScanned, &totalItems, &totalBytes)
+	return totalScanned, totalItems, totalBytes, err
+}
+
 func (a *StateAdapter) GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]port.PreviewItem, error) {
 	query := `SELECT id, preview_id, mapping_id, relative_path, status, proposed_action, chosen_action, size_bytes, source_size_bytes, destination_size_bytes, source_modified, destination_modified, detail 
 	          FROM preview_item 
-	          WHERE preview_id = ? AND mapping_id = ?
+	          WHERE preview_id = ? AND mapping_id = ? AND chosen_action NOT IN ('skip', 'conflict')
 	          ORDER BY CASE WHEN chosen_action LIKE 'delete%' THEN 1 ELSE 0 END DESC, relative_path ASC 
 	          LIMIT ? OFFSET ?`
 	rows, err := a.db.Query(query, previewID, mappingID, limit, offset)
@@ -481,6 +497,29 @@ func (a *StateAdapter) UpdatePreviewItemAction(id int64, action string) error {
 	query := `UPDATE preview_item SET chosen_action = ? WHERE id = ?`
 	_, err := a.db.Exec(query, action, id)
 	return err
+}
+
+func (a *StateAdapter) UpdatePreviewItemActions(actions map[int64]string) error {
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	
+	stmt, err := tx.Prepare(`UPDATE preview_item SET chosen_action = ? WHERE id = ?`)
+	if err != nil {
+		tx.Rollback() //nolint:errcheck
+		return err
+	}
+	defer stmt.Close() //nolint:errcheck
+
+	for id, action := range actions {
+		if _, err := stmt.Exec(action, id); err != nil {
+			tx.Rollback() //nolint:errcheck
+			return err
+		}
+	}
+	
+	return tx.Commit()
 }
 
 // -- Settings Management --

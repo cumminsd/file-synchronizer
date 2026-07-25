@@ -572,12 +572,26 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 		matcher = NewFilterMatcher(opts.Filters, caseSensitivity)
 	}
 
+	var batchFileStates []port.FileState
+	
+	saveBatch := func() {
+		if len(batchFileStates) > 0 {
+			_ = e.statePort.SaveFileStates(batchFileStates)
+			batchFileStates = nil
+		}
+	}
+	defer saveBatch()
+
 	for _, item := range items {
 		// Check context cancellation
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
+		}
+
+		if item.ChosenAction == "skip" {
+			continue
 		}
 		
 		if opts.DryRun {
@@ -635,8 +649,34 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 			return opErr
 		}
 
-		//nolint:staticcheck
-		if item.ChosenAction == "copy_to_dest" || item.ChosenAction == "copy_to_source" || item.ChosenAction == "update_state" {
+		switch item.ChosenAction {
+		case "update_state":
+			now := time.Now()
+			srcTime := now
+			if item.SourceModified != nil {
+				srcTime = *item.SourceModified
+			}
+			dstTime := now
+			if item.DestinationModified != nil {
+				dstTime = *item.DestinationModified
+			}
+			
+			batchFileStates = append(batchFileStates, port.FileState{
+				MappingID:    item.MappingID,
+				Side:         "source",
+				RelativePath: item.RelativePath,
+				SizeBytes:    item.SourceSizeBytes,
+				LastModified: srcTime,
+				SyncedAt:     now,
+			}, port.FileState{
+				MappingID:    item.MappingID,
+				Side:         "dest",
+				RelativePath: item.RelativePath,
+				SizeBytes:    item.DestinationSizeBytes,
+				LastModified: dstTime,
+				SyncedAt:     now,
+			})
+		case "copy_to_dest", "copy_to_source":
 			srcStat, err1 := source.Stat(ctx, item.RelativePath)
 			dstStat, err2 := dest.Stat(ctx, item.RelativePath)
 			if err1 == nil && err2 == nil {
@@ -658,29 +698,25 @@ func (e *SyncEngine) Execute(ctx context.Context, source port.StoragePort, dest 
 				if dstStat.Hash != "" {
 					dstHashPtr = &dstStat.Hash
 				}
-				states := []port.FileState{
-					{
-						MappingID:    item.MappingID,
-						Side:         "source",
-						RelativePath: item.RelativePath,
-						SizeBytes:    srcStat.Size,
-						LastModified: srcStat.LastModified,
-						Checksum:     srcHashPtr,
-						SyncedAt:     now,
-					},
-					{
-						MappingID:    item.MappingID,
-						Side:         "dest",
-						RelativePath: item.RelativePath,
-						SizeBytes:    dstStat.Size,
-						LastModified: dstStat.LastModified,
-						Checksum:     dstHashPtr,
-						SyncedAt:     now,
-					},
-				}
-				_ = e.statePort.SaveFileStates(states)
+				batchFileStates = append(batchFileStates, port.FileState{
+					MappingID:    item.MappingID,
+					Side:         "source",
+					RelativePath: item.RelativePath,
+					SizeBytes:    srcStat.Size,
+					LastModified: srcStat.LastModified,
+					Checksum:     srcHashPtr,
+					SyncedAt:     now,
+				}, port.FileState{
+					MappingID:    item.MappingID,
+					Side:         "dest",
+					RelativePath: item.RelativePath,
+					SizeBytes:    dstStat.Size,
+					LastModified: dstStat.LastModified,
+					Checksum:     dstHashPtr,
+					SyncedAt:     now,
+				})
 			}
-		} else if item.ChosenAction == "delete_dest" || item.ChosenAction == "delete_source" {
+		case "delete_dest", "delete_source":
 			_ = e.statePort.DeleteFileState(item.MappingID, "source", item.RelativePath)
 			_ = e.statePort.DeleteFileState(item.MappingID, "dest", item.RelativePath)
 		}

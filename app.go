@@ -33,17 +33,24 @@ type App struct {
 	syncMu         sync.Mutex
 	isTest         bool
 	secretStore    port.SecretStore
+	version        string
 }
 
 // NewApp creates a new App application struct
-func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore) *App {
+func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string) *App {
 	return &App{
 		statePort:      state,
 		logPort:        logP,
 		syncEngine:     e,
 		storageFactory: sf,
 		secretStore:    sec,
+		version:        version,
 	}
+}
+
+// GetVersion returns the current application version
+func (a *App) GetVersion() string {
+	return a.version
 }
 
 // CancelSync aborts an ongoing sync operation
@@ -798,20 +805,19 @@ type SyncSummary struct {
 	FilesUnprocessed int    `json:"files_unprocessed"`
 	BytesUnprocessed int64  `json:"bytes_unprocessed"`
 	FilesScanned     int    `json:"files_scanned"`
-	Status           string `json:"status"`
-	ErrorMessage     string `json:"error_message,omitempty"`
-	IsDryRun         bool   `json:"is_dry_run"`
-	SyncLogID        int64  `json:"sync_log_id"`
-	FilesErrored     int    `json:"files_errored"`
+	Status           string  `json:"status"`
+	ErrorMessage     string  `json:"error_message,omitempty"`
+	IsDryRun         bool    `json:"is_dry_run"`
+	SyncLogID        int64   `json:"sync_log_id"`
+	FilesErrored     int     `json:"files_errored"`
+	DurationSeconds  float64 `json:"duration_seconds"`
 }
 
 // Sync executes the sync plan
 func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string) (*SyncSummary, error) {
-	// Apply UI modifications directly to the database
-	for id, action := range chosenActions {
-		if err := a.statePort.UpdatePreviewItemAction(id, action); err != nil {
-			return nil, fmt.Errorf("failed to apply action override: %v", err)
-		}
+	// Apply UI modifications directly to the database in a single transaction
+	if err := a.statePort.UpdatePreviewItemActions(chosenActions); err != nil {
+		return nil, fmt.Errorf("failed to apply action overrides: %v", err)
 	}
 
 	// We stream the data, so we don't fetch all items. 
@@ -851,30 +857,8 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 	var bytesCopied int64 = 0
 	var bytesDeleted int64 = 0
 
-	filesScanned := 0 // Wait, we can count total items from DB if needed
-	totalItems := 0
-	var totalBytes int64 = 0
-
 	// Pre-calculate totals for items that will actually be processed from DB directly
-	// We iterate in chunks just to calculate totals
-	offset := 0
-	for {
-		items, err := a.statePort.GetPreviewItems(previewID, offset, 5000)
-		if err != nil || len(items) == 0 {
-			break
-		}
-		filesScanned += len(items)
-		for _, it := range items {
-			if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" ||
-				it.ChosenAction == "delete_dest" || it.ChosenAction == "delete_source" {
-				totalItems++
-				if it.ChosenAction == "copy_to_dest" || it.ChosenAction == "copy_to_source" {
-					totalBytes += it.SizeBytes
-				}
-			}
-		}
-		offset += 5000
-	}
+	filesScanned, totalItems, totalBytes, _ := a.statePort.GetSyncTotals(previewID)
 
 	processedItems := 0
 	var processedBytes int64 = 0
@@ -948,6 +932,8 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 				"processed_bytes": processedBytes,
 				"total_bytes":     totalBytes,
 				"current_file":    item.RelativePath,
+				"current_file_size": item.SizeBytes,
+				"current_file_processed_bytes": item.SizeBytes,
 				"action":          item.ChosenAction,
 				"error":           errorStr,
 			})
@@ -1101,6 +1087,7 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 		IsDryRun:         dryRun,
 		SyncLogID:        logID,
 		FilesErrored:     filesErrored,
+		DurationSeconds:  now.Sub(syncLog.StartedAt).Seconds(),
 	}
 	return summary, nil
 }

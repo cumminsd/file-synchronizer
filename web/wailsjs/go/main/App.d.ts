@@ -24,6 +24,8 @@ export function GetSyncLogEntries(arg1:number,arg2:number,arg3:number):Promise<A
 
 export function GetSyncLogs(arg1:number,arg2:number):Promise<Array<main.SyncLogDTO>>;
 
+export function GetVersion():Promise<string>;
+
 export function ListCatalogs():Promise<Array<main.CatalogDTO>>;
 
 export function ReorderMappings(arg1:Array<number>):Promise<void>;

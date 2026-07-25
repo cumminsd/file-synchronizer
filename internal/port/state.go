@@ -96,8 +96,10 @@ type StatePort interface {
 	SavePreviewItems(items []PreviewItem) error
 	GetPreviewItems(previewID string, offset, limit int) ([]PreviewItem, error)
 	GetMappingsInPreview(previewID string) ([]int64, error)
+	GetSyncTotals(previewID string) (int, int, int64, error)
 	GetPreviewItemsByMapping(previewID string, mappingID int64, offset, limit int) ([]PreviewItem, error)
 	UpdatePreviewItemAction(id int64, action string) error
+	UpdatePreviewItemActions(actions map[int64]string) error
 	DeletePreview(previewID string) error
 
 	// App Settings
