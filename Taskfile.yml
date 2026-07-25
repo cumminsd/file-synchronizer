@@ -26,9 +26,11 @@ tasks:
       - wails build -tags webkit2_41
 
   release:
-    desc: Lock version, build production binary, and increment to next dev version
+    desc: Trigger the GitHub Actions release pipeline. Use BUMP=minor or BUMP=major for larger releases. (requires 'gh' CLI)
     cmds:
-      - ./scripts/release.sh
+      - gh workflow run release.yml -f bump={{.BUMP | default "patch"}}
+      - echo "GitHub release pipeline triggered successfully! Check GitHub Actions for progress."
+
 
   build:linux-packages:
     desc: Build the .deb and .AppImage packages for Linux

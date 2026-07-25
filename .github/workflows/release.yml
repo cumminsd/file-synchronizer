@@ -1,19 +1,44 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version tag (e.g. v1.0.0)'
+      bump:
+        description: 'Manual Version Bump Type'
         required: true
-        default: 'v1.0.0'
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
 
 jobs:
+  versioning:
+    name: Generate Version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_tag: ${{ steps.tag_version.outputs.new_tag }}
+      new_version: ${{ steps.tag_version.outputs.new_version }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump version and push tag
+        id: tag_version
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: ${{ github.event.inputs.bump || 'patch' }}
+          release_branches: main
+
   build:
     name: Build on ${{ matrix.os }}
+    needs: versioning
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -56,10 +81,14 @@ jobs:
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
 
+      - name: Set APP_VERSION
+        shell: bash
+        run: echo "APP_VERSION=${{ needs.versioning.outputs.new_version }}" >> $GITHUB_ENV
+
       - name: Build macOS
         if: runner.os == 'macOS'
         run: |
-          wails build -platform ${{ matrix.platform }}
+          wails build -platform ${{ matrix.platform }} -ldflags "-X 'main.Version=${APP_VERSION}'"
           mkdir -p package-macos
           mv build/bin/synchronizer.app package-macos/
           cp INSTALL.md package-macos/
@@ -72,25 +101,21 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           $env:PATH = "C:\Program Files (x86)\NSIS;" + $env:PATH
-          wails build -platform ${{ matrix.platform }}
+          wails build -platform ${{ matrix.platform }} -ldflags "-X 'main.Version=${APP_VERSION}'"
           New-Item -ItemType Directory -Force -Path "package-windows"
           Move-Item -Path "build\bin\synchronizer.exe" -Destination "package-windows\${{ matrix.artifact_name }}-portable.exe"
           Copy-Item -Path "INSTALL.md" -Destination "package-windows\INSTALL.md"
           Compress-Archive -Path "package-windows\*" -DestinationPath ".\${{ matrix.artifact_name }}-portable.zip"
           
-          wails build -platform ${{ matrix.platform }} -nsis
+          wails build -platform ${{ matrix.platform }} -nsis -ldflags "-X 'main.Version=${APP_VERSION}'"
           Move-Item -Path "build\bin\*-installer.exe" -Destination ".\${{ matrix.artifact_name }}-setup.exe"
 
       - name: Build Linux
         if: runner.os == 'Linux'
         run: |
-          wails build -platform ${{ matrix.platform }} -tags webkit2_41
+          wails build -platform ${{ matrix.platform }} -tags webkit2_41 -ldflags "-X 'main.Version=${APP_VERSION}'"
           
-          export VERSION=${GITHUB_REF#refs/tags/}
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            export VERSION="${{ github.event.inputs.version }}"
-          fi
-          ./scripts/package-linux.sh "$VERSION"
+          ./scripts/package-linux.sh "${APP_VERSION}"
           
           # Create a clean packaging directory
           mkdir -p package-linux
@@ -146,7 +171,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: build
+    needs: [versioning, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -165,22 +190,13 @@ jobs:
           cd artifacts
           find . -type f -exec sha256sum {} + > ../SHA256SUMS.txt
           cat ../SHA256SUMS.txt
-          
-      - name: Determine Version
-        id: get_version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_ENV
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          fi
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.VERSION }}
-          name: Release ${{ env.VERSION }}
-          draft: true
+          tag_name: ${{ needs.versioning.outputs.new_tag }}
+          name: Release ${{ needs.versioning.outputs.new_tag }}
+          draft: false
           files: |
             artifacts/*
             SHA256SUMS.txt
