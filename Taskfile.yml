@@ -2,6 +2,13 @@ version: '3'
 
 vars:
   BINARY_NAME: synchronizer
+  NEXT_DEV_VERSION:
+    sh: |
+      TAG=$(git tag --merged HEAD --sort=-v:refname 2>/dev/null | head -n 1 || echo "v0.0.0")
+      [ -z "$TAG" ] && TAG="v0.0.0"
+      TAG=${TAG#v}
+      IFS='.' read -r major minor patch <<< "$TAG"
+      echo "$major.$minor.$((patch + 1))-dev"
 
 tasks:
   default:
@@ -18,12 +25,12 @@ tasks:
   dev:desktop:
     desc: Start the Wails native development server (requires GUI environment)
     cmds:
-      - wails dev -tags webkit2_41
+      - wails dev -tags webkit2_41 -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'"
 
   build:
     desc: Build the production desktop binary using Wails
     cmds:
-      - wails build -tags webkit2_41
+      - wails build -tags webkit2_41 -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'"
 
   release:
     desc: Trigger the GitHub Actions release pipeline. Use BUMP=minor or BUMP=major for larger releases. (requires 'gh' CLI)
@@ -47,7 +54,7 @@ tasks:
   build:backend:
     desc: Build just the Go backend binary without the Wails GUI packaging
     cmds:
-      - go build -o build/bin/{{.BINARY_NAME}}-backend .
+      - go build -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'" -o build/bin/{{.BINARY_NAME}}-backend .
 
   test:backend:
     desc: Run backend unit tests with race detector
