@@ -1,10 +1,11 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
   import { 
-    ListCatalogs, GetCatalog, SaveCatalog, DeleteCatalog, DuplicateCatalog,
+    ListCatalogs, SaveCatalog, DeleteCatalog, DuplicateCatalog,
     GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings, ValidateMapping,
     RunScan, GetScanResults, Sync, CancelSync,
-    GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV, GetVersion
+    GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV, GetVersion,
+    CheckForUpdate, PerformUpdate, RestartApp
   } from '../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
@@ -35,7 +36,10 @@
   let syncProgress = null;
   let syncSummary = null;
   let showSummaryModal = false;
-  let scanProgress = { sourceCount: 0, destCount: 0, phase: 'scanning', mappingIndex: 1, totalMappings: 1, mappingName: '' };
+  let scanProgress = null;
+  let updateInfo = null;
+  let isUpdating = false;
+  let updateSuccess = false;
   
   let draggedMappingIndex = null;
   let dragOverIndex = null;
@@ -183,8 +187,13 @@
 
   onMount(async () => {
     try {
-      appVersion = await GetVersion();
-    } catch(e) {}
+      loadCatalogs();
+      GetVersion().then(v => appVersion = v);
+      
+      EventsOn("update-available", (info) => {
+        updateInfo = info;
+      });
+    } catch (err) {}
 
     // Load UI Preferences from Backend Database
     try {
@@ -250,7 +259,21 @@
     EventsOff("sync_progress");
     EventsOff("scan-progress");
     EventsOff("scan-hashing");
+    EventsOff("update-available");
   });
+
+  async function performUpdate() {
+    isUpdating = true;
+    try {
+      await PerformUpdate();
+      updateSuccess = true;
+      updateInfo = null;
+    } catch (err) {
+      promptAlert("Update Failed", "Failed to perform update: " + err);
+    } finally {
+      isUpdating = false;
+    }
+  }
 
   async function loadCatalogs() {
     try {
@@ -764,6 +787,35 @@
 />
 
 <div id="app">
+  <!-- Update Banners -->
+  {#if updateInfo && updateInfo.available}
+    <div class="banner" style="background: var(--accent-base); color: white; display: flex; justify-content: space-between; align-items: center; z-index: 100;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <Info size={18} />
+        A new version ({updateInfo.version}) is available.
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        {#if isUpdating}
+          <div class="spinner" style="width: 16px; height: 16px; border-color: rgba(255,255,255,0.3); border-top-color: white;"></div>
+          <span>Updating...</span>
+        {:else}
+          <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={performUpdate}>Update Now</button>
+          <button class="btn" style="background: transparent; border: none; color: white; padding: 4px 12px; height: auto;" on:click={() => updateInfo = null}>Dismiss</button>
+        {/if}
+      </div>
+    </div>
+  {/if}
+  
+  {#if updateSuccess}
+    <div class="banner" style="background: #10b981; color: white; display: flex; justify-content: space-between; align-items: center; z-index: 100;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <CheckCircle size={18} />
+        Update successful! Restart the app to apply changes.
+      </div>
+      <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={RestartApp}>Restart</button>
+    </div>
+  {/if}
+
   <!-- Warning Banner for Dry Run -->
   {#if isDryRun}
     <div class="banner">

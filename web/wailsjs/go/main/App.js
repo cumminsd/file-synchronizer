@@ -6,6 +6,10 @@ export function CancelSync() {
   return window['go']['main']['App']['CancelSync']();
 }
 
+export function CheckForUpdate() {
+  return window['go']['main']['App']['CheckForUpdate']();
+}
+
 export function DeleteCatalog(arg1) {
   return window['go']['main']['App']['DeleteCatalog'](arg1);
 }
@@ -62,8 +66,16 @@ export function ListCatalogs() {
   return window['go']['main']['App']['ListCatalogs']();
 }
 
+export function PerformUpdate() {
+  return window['go']['main']['App']['PerformUpdate']();
+}
+
 export function ReorderMappings(arg1) {
   return window['go']['main']['App']['ReorderMappings'](arg1);
+}
+
+export function RestartApp() {
+  return window['go']['main']['App']['RestartApp']();
 }
 
 export function RunScan(arg1) {

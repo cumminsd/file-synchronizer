@@ -188,7 +188,7 @@ jobs:
       - name: Generate Checksums
         run: |
           cd artifacts
-          find . -type f -exec sha256sum {} + > ../SHA256SUMS.txt
+          find . -type f -exec sha256sum {} + | sed 's| \./| |' > ../SHA256SUMS.txt
           cat ../SHA256SUMS.txt
 
       - name: Create Release

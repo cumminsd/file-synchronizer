@@ -5,8 +5,10 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,6 +19,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/creativeprojects/go-selfupdate"
+	"synchronizer/internal/update"
 )
 
 // previewSession holds the memory state for an active scan
@@ -35,9 +39,12 @@ type App struct {
 	secretStore    port.SecretStore
 	version        string
 	appDataDir     string
+	updater        *update.Updater
+	latestRelease  *selfupdate.Release
 }
 
 func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string, appDataDir string) *App {
+	up, _ := update.NewUpdater() // Ignore error for now, it's just a config fail
 	return &App{
 		statePort:      state,
 		logPort:        logP,
@@ -46,6 +53,7 @@ func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port
 		secretStore:    sec,
 		version:        version,
 		appDataDir:     appDataDir,
+		updater:        up,
 	}
 }
 
@@ -86,6 +94,22 @@ func (a *App) startup(ctx context.Context) {
 				runtime.WindowSetPosition(ctx, x, y)
 			}
 		}
+	}
+
+	// Trigger update check in background, but only if not running tests
+	if flag.Lookup("test.v") == nil {
+		go func() {
+			fmt.Println("Auto-Updater: Checking for updates...")
+			info, err := a.CheckForUpdate()
+			if err != nil {
+				fmt.Printf("Auto-Updater: Error checking for updates: %v\n", err)
+				return
+			}
+			fmt.Printf("Auto-Updater: Update check complete. Available=%v, Version=%s\n", info.Available, info.Version)
+			if info.Available {
+				runtime.EventsEmit(a.ctx, "update-available", info)
+			}
+		}()
 	}
 }
 
@@ -1391,4 +1415,61 @@ func (a *App) ImportData() (string, error) {
 	}
 
 	return "Import successful. Please restart the application to see all changes.", nil
+}
+
+type UpdateInfoDTO struct {
+	Available bool   `json:"available"`
+	Version   string `json:"version"`
+	URL       string `json:"url"`
+	Notes     string `json:"notes"`
+}
+
+// CheckForUpdate manually triggers an update check
+func (a *App) CheckForUpdate() (UpdateInfoDTO, error) {
+	if a.updater == nil {
+		return UpdateInfoDTO{}, fmt.Errorf("updater not initialized")
+	}
+	release, found, err := a.updater.CheckForUpdate(a.ctx, a.version)
+	if err != nil {
+		return UpdateInfoDTO{}, err
+	}
+	if !found {
+		return UpdateInfoDTO{Available: false}, nil
+	}
+	
+	a.latestRelease = release
+	
+	return UpdateInfoDTO{
+		Available: true,
+		Version:   release.Version(),
+		URL:       release.URL,
+		Notes:     release.ReleaseNotes,
+	}, nil
+}
+
+// PerformUpdate applies the latest release downloaded from GitHub
+func (a *App) PerformUpdate() error {
+	if a.updater == nil || a.latestRelease == nil {
+		return fmt.Errorf("no update available or checked")
+	}
+	return a.updater.PerformUpdate(a.ctx, a.latestRelease)
+}
+
+// RestartApp gracefully quits the application so the user can restart it (or automatically if Wails supports it)
+func (a *App) RestartApp() {
+	exe, err := filepath.Abs(os.Args[0])
+	if err == nil {
+		cmd := exec.Command(exe, os.Args[1:]...)
+		// Start the new process independently
+		if err := cmd.Start(); err != nil {
+			fmt.Printf("RestartApp: failed to start new process: %v\n", err)
+		} else {
+			fmt.Printf("RestartApp: started new process with PID %d\n", cmd.Process.Pid)
+		}
+		// Detach the process from the parent so it survives the exit
+		go func() {
+			_ = cmd.Wait()
+		}()
+	}
+	runtime.Quit(a.ctx)
 }

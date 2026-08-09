@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function CancelSync():Promise<void>;
 
+export function CheckForUpdate():Promise<main.UpdateInfoDTO>;
+
 export function DeleteCatalog(arg1:number):Promise<void>;
 
 export function DeleteMapping(arg1:number):Promise<void>;
@@ -32,7 +34,11 @@ export function ImportData():Promise<string>;
 
 export function ListCatalogs():Promise<Array<main.CatalogDTO>>;
 
+export function PerformUpdate():Promise<void>;
+
 export function ReorderMappings(arg1:Array<number>):Promise<void>;
+
+export function RestartApp():Promise<void>;
 
 export function RunScan(arg1:number):Promise<string>;
 
