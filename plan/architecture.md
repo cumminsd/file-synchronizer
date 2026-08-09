@@ -78,14 +78,14 @@ sequenceDiagram
         FilterEngine-->>SyncEngine: ShouldDescend predicate + compiled globs
         SyncEngine->>Adapter: Walk(source, ShouldDescend)
         SyncEngine->>Adapter: Walk(destination, ShouldDescend)
-        Note over SyncEngine,Adapter: Entries stream — no full in-memory listing
+        Note over SyncEngine,Adapter: Entries stream - no full in-memory listing
         SyncEngine->>CompareEngine: NegotiateStrategy(sourceCapabilities, destCapabilities, mapping.comparison_strategy)
         CompareEngine-->>SyncEngine: Resolved comparison algorithm
         SyncEngine->>CompareEngine: Compare(sourceEntries, destEntries, strategy)
         CompareEngine-->>SyncEngine: DiffResult (streamed)
         SyncEngine->>ConflictDetector: DetectConflicts(DiffResult, StateDB)
         ConflictDetector-->>SyncEngine: ConflictReport
-        SyncEngine->>StateDB: PersistPreviewItems(mapping_id, diffs) → preview_id
+        SyncEngine->>StateDB: PersistPreviewItems(mapping_id, diffs) returns preview_id
     end
     SyncEngine-->>UI: preview_id (aggregated totals across mappings)
     User->>UI: Browse preview (paginated from staging table)
@@ -95,20 +95,20 @@ sequenceDiagram
         loop For each file operation
             SyncEngine->>SyncEngine: Check ctx.Done() before starting file
             alt Stop requested
-                SyncEngine-->>UI: Stopped (partial SyncResult — reports completed mappings)
+                SyncEngine-->>UI: Stopped (partial SyncResult - reports completed mappings)
             else Continue
                 SyncEngine->>Adapter: Re-stat file (size + mtime re-validation)
                 Note over SyncEngine,Adapter: Re-hash only if size/mtime changed (checksum mode)
-                SyncEngine->>Adapter: CopyFile / DeleteFile (write-temp + fsync + rename; abort dangling multipart on failure)
+                SyncEngine->>Adapter: CopyFile / DeleteFile (write-temp + fsync + rename, abort dangling multipart on failure)
                 SyncEngine->>StateDB: UpdateFileState(mapping_id, side, relative_path)
                 SyncEngine->>LogStore: WriteLog(mapping_id, action, detail)
                 SyncEngine-->>UI: Progress update
             end
         end
     end
-    SyncEngine-->>UI: Completion (SyncResult: completed | completed_with_errors | stopped)
+    SyncEngine-->>UI: Completion (SyncResult: completed or completed_with_errors or stopped)
     User->>UI: Click Stop (any time during sync)
-    UI->>SyncEngine: StopSync() — cancels ctx
+    UI->>SyncEngine: StopSync() - cancels ctx
     Note over SyncEngine: Finishes current file, then exits loop
 ```
 
