@@ -922,10 +922,10 @@
                 />
               </div>
               <select class="select-input" bind:value={statusFilter} style="height: 36px; padding-top: 0; padding-bottom: 0;">
-                <option value="changed">Changed (New/Mod/Del)</option>
+                <option value="changed">Changed (New/Diff/Del)</option>
                 <option value="all">All Items</option>
                 <option value="new">New</option>
-                <option value="modified">Modified</option>
+                <option value="different">Different</option>
                 <option value="deleted">Deleted</option>
                 <option value="conflict">Conflicts</option>
               </select>
