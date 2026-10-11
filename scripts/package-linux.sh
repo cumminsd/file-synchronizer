@@ -92,6 +92,7 @@ cat <<EOF > "$APPDIR/AppRun"
 #!/bin/sh
 HERE="\$(dirname "\$(readlink -f "\${0}")")"
 export PATH="\${HERE}/usr/bin:\${PATH}"
+export WEBKIT_DISABLE_DMABUF_RENDERER="\${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
 exec "\${HERE}/usr/bin/$APP_NAME" "\$@"
 EOF
 chmod +x "$APPDIR/AppRun"

@@ -56,6 +56,16 @@ func getAppDataDir() (string, error) {
 // Version of the application. Can be set via ldflags during build.
 var Version = "0.1.0-dev"
 
+func init() {
+	if runtime.GOOS == "linux" {
+		// Prevent WebKitGTK from aborting on Linux systems with GPU driver or GBM initialization issues
+		// (e.g. pending reboot after NVIDIA driver upgrades, VMs, or headless environments).
+		if _, exists := os.LookupEnv("WEBKIT_DISABLE_DMABUF_RENDERER"); !exists {
+			_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+		}
+	}
+}
+
 func main() {
 	// 1. Resolve configuration paths
 	appDataDir, err := getAppDataDir()
