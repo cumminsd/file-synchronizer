@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a bug in File Synchronizer
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Sync Engine / Filtering
+        - Storage Adapter (Local / S3 / Google Drive / Dropbox)
+        - UI / Modals
+        - Database / State Persistence
+        - Packaging / Auto-Update
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Architecture & Version
+      description: "e.g., Ubuntu 24.04 amd64 (.deb), File Synchronizer v0.4.3"
+      placeholder: "OS / Architecture, App Version"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include steps and any relevant log output or filter rules.
+    validations:
+      required: true

@@ -4,6 +4,7 @@ web/dist/
 web/node_modules/
 *.db
 *.md5
+coverage.out
 node_modules/
 build/dist/
 build/nfpm.yaml

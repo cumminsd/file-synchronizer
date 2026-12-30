@@ -3,7 +3,6 @@ package update
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/creativeprojects/go-selfupdate"
@@ -26,10 +25,6 @@ type Updater struct {
 
 // NewUpdater creates a new instance of Updater.
 func NewUpdater() (*Updater, error) {
-	// TEMPORARY: Hardcode the token here for private repo access.
-	// We use os.Setenv because go-selfupdate automatically looks for GITHUB_TOKEN.
-	_ = os.Setenv("GITHUB_TOKEN", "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")
-
 	// Let's create an updater instance for GitHub.
 	up, err := selfupdate.NewUpdater(selfupdate.Config{
 		Validator: &selfupdate.ChecksumValidator{UniqueFilename: "SHA256SUMS.txt"},

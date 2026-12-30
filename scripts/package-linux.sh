@@ -33,7 +33,7 @@ priority: "extra"
 maintainer: "File Synchronizer Team <team@example.com>"
 description: "A cross-platform file synchronization tool."
 vendor: "File Synchronizer"
-license: "MIT"
+license: "Apache-2.0"
 contents:
   - src: "../$BIN_DIR/$APP_NAME"
     dst: "/usr/bin/$APP_NAME"
