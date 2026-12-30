@@ -112,12 +112,12 @@ func main() {
 	// Resolve saved window size and position
 	winWidth, winHeight := 1024, 768
 	if wStr, err := statePort.GetSetting("window.width"); err == nil {
-		if w, err := strconv.Atoi(wStr); err == nil && w > 0 {
+		if w, err := strconv.Atoi(wStr); err == nil && w >= 640 {
 			winWidth = w
 		}
 	}
 	if hStr, err := statePort.GetSetting("window.height"); err == nil {
-		if h, err := strconv.Atoi(hStr); err == nil && h > 0 {
+		if h, err := strconv.Atoi(hStr); err == nil && h >= 480 {
 			winHeight = h
 		}
 	}
@@ -138,6 +138,7 @@ func main() {
 			UniqueID: "com.cumminsd.file-synchronizer",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				if mainWindow != nil {
+					mainWindow.UnMinimise()
 					mainWindow.Show()
 					mainWindow.Focus()
 				}
@@ -149,6 +150,8 @@ func main() {
 		Title:            fmt.Sprintf("File Synchronizer v%s", Version),
 		Width:            winWidth,
 		Height:           winHeight,
+		MinWidth:         640,
+		MinHeight:        480,
 		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
 	}
 

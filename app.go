@@ -121,8 +121,10 @@ func (a *App) saveWindowState() {
 	w, h := a.mainWindow.Size()
 	x, y := a.mainWindow.Position()
 
-	_ = a.statePort.SetSetting("window.width", strconv.Itoa(w))
-	_ = a.statePort.SetSetting("window.height", strconv.Itoa(h))
+	if w >= 640 && h >= 480 {
+		_ = a.statePort.SetSetting("window.width", strconv.Itoa(w))
+		_ = a.statePort.SetSetting("window.height", strconv.Itoa(h))
+	}
 	_ = a.statePort.SetSetting("window.x", strconv.Itoa(x))
 	_ = a.statePort.SetSetting("window.y", strconv.Itoa(y))
 }
