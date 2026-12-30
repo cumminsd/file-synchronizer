@@ -78,19 +78,21 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install nsis
 
-      - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+      - name: Install Wails v3
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
       - name: Set APP_VERSION
         shell: bash
         run: echo "APP_VERSION=${{ needs.versioning.outputs.new_version }}" >> $GITHUB_ENV
 
+      - name: Build Frontend
+        run: cd web && npm ci && npm run build
+
       - name: Build macOS
         if: runner.os == 'macOS'
         run: |
-          wails build -platform ${{ matrix.platform }} -ldflags "-X 'main.Version=${APP_VERSION}'"
-          mkdir -p package-macos
-          mv build/bin/synchronizer.app package-macos/
+          mkdir -p package-macos/synchronizer.app/Contents/MacOS
+          go build -tags production -ldflags "-X 'main.Version=${APP_VERSION}'" -o package-macos/synchronizer.app/Contents/MacOS/synchronizer .
           cp INSTALL.md package-macos/
           hdiutil create -volname "File Synchronizer" -srcfolder package-macos -ov -format UDZO synchronizer.dmg
           mv synchronizer.dmg ./${{ matrix.artifact_name }}.dmg
@@ -100,20 +102,16 @@ jobs:
       - name: Build Windows
         if: runner.os == 'Windows'
         run: |
-          $env:PATH = "C:\Program Files (x86)\NSIS;" + $env:PATH
-          wails build -platform ${{ matrix.platform }} -ldflags "-X 'main.Version=${APP_VERSION}'"
           New-Item -ItemType Directory -Force -Path "package-windows"
-          Move-Item -Path "build\bin\synchronizer.exe" -Destination "package-windows\${{ matrix.artifact_name }}-portable.exe"
+          go build -tags production -ldflags "-H=windowsgui -X 'main.Version=${APP_VERSION}'" -o "package-windows\${{ matrix.artifact_name }}-portable.exe" .
           Copy-Item -Path "INSTALL.md" -Destination "package-windows\INSTALL.md"
           Compress-Archive -Path "package-windows\*" -DestinationPath ".\${{ matrix.artifact_name }}-portable.zip"
-          
-          wails build -platform ${{ matrix.platform }} -nsis -ldflags "-X 'main.Version=${APP_VERSION}'"
-          Move-Item -Path "build\bin\*-installer.exe" -Destination ".\${{ matrix.artifact_name }}-setup.exe"
 
       - name: Build Linux
         if: runner.os == 'Linux'
         run: |
-          wails build -platform ${{ matrix.platform }} -tags webkit2_41 -ldflags "-X 'main.Version=${APP_VERSION}'"
+          mkdir -p build/bin
+          go build -tags "production,webkit2_41" -ldflags "-X 'main.Version=${APP_VERSION}'" -o build/bin/synchronizer .
           
           ./scripts/package-linux.sh "${APP_VERSION}"
           

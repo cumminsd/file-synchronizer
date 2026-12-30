@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher, onMount } from 'svelte';
   import { X, Download, Upload } from 'lucide-svelte';
-  import { GetSetting, SetSetting, ExportData, ImportData } from '../wailsjs/go/main/App.js';
+  import { GetSetting, SetSetting, ExportData, ImportData } from '../bindings/synchronizer/app.js';
 
   export let show = false;
 

@@ -1,0 +1,28 @@
+version: '3'
+
+info:
+  companyName: "Darin Cummins"
+  productName: "File Synchronizer"
+  productIdentifier: "com.cumminsd.file-synchronizer"
+  description: "Cross-platform file synchronization application"
+  version: "0.1.0"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - web/node_modules
+      - web/dist
+      - build/bin
+    file:
+      - .DS_Store
+      - .gitkeep
+  executes:
+    - cmd: npm run dev
+      type: background
+      working_dir: web
+    - cmd: go run -tags webkit2_41 .
+      type: primary

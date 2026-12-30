@@ -18,7 +18,7 @@ import (
 	"synchronizer/internal/port"
 
 	"github.com/google/uuid"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/creativeprojects/go-selfupdate"
 	"synchronizer/internal/update"
 )
@@ -29,6 +29,8 @@ import (
 // App struct
 type App struct {
 	ctx            context.Context
+	wailsApp       *application.App
+	mainWindow     *application.WebviewWindow
 	statePort      port.StatePort
 	logPort        port.LogPort
 	syncEngine     port.SyncUseCase
@@ -46,6 +48,7 @@ type App struct {
 func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string, appDataDir string) *App {
 	up, _ := update.NewUpdater() // Ignore error for now, it's just a config fail
 	return &App{
+		ctx:            context.Background(),
 		statePort:      state,
 		logPort:        logP,
 		syncEngine:     e,
@@ -54,6 +57,22 @@ func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port
 		version:        version,
 		appDataDir:     appDataDir,
 		updater:        up,
+	}
+}
+
+// SetWailsApp sets the Wails v3 application instance for dialogs, events, and lifecycle control.
+func (a *App) SetWailsApp(wailsApp *application.App) {
+	a.wailsApp = wailsApp
+}
+
+// SetWindow sets the primary WebviewWindow instance.
+func (a *App) SetWindow(window *application.WebviewWindow) {
+	a.mainWindow = window
+}
+
+func (a *App) emitEvent(name string, data any) {
+	if !a.isTest && a.wailsApp != nil {
+		a.wailsApp.Event.Emit(name, data)
 	}
 }
 
@@ -71,30 +90,9 @@ func (a *App) CancelSync() {
 	}
 }
 
-// startup is called when the app starts
-func (a *App) startup(ctx context.Context) {
+// ServiceStartup is called by Wails v3 when the application starts.
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
-
-	// Restore window size and position if available
-	wStr, _ := a.statePort.GetSetting("window.width")
-	hStr, _ := a.statePort.GetSetting("window.height")
-	xStr, _ := a.statePort.GetSetting("window.x")
-	yStr, _ := a.statePort.GetSetting("window.y")
-
-	if w, err := strconv.Atoi(wStr); err == nil {
-		if h, err := strconv.Atoi(hStr); err == nil {
-			runtime.WindowSetSize(ctx, w, h)
-		}
-	}
-	if x, err := strconv.Atoi(xStr); err == nil {
-		if y, err := strconv.Atoi(yStr); err == nil {
-			// Workaround: Linux/GTK window managers misinterpret WindowSetPosition,
-			// causing window drift. We skip restoring position on Linux to let the WM handle it.
-			if runtime.Environment(ctx).Platform != "linux" {
-				runtime.WindowSetPosition(ctx, x, y)
-			}
-		}
-	}
 
 	// Trigger update check in background, but only for release builds and not when running tests
 	if flag.Lookup("test.v") == nil && !update.IsDevVersion(a.version) {
@@ -107,25 +105,26 @@ func (a *App) startup(ctx context.Context) {
 			}
 			fmt.Printf("Auto-Updater: Update check complete. Available=%v, Version=%s\n", info.Available, info.Version)
 			if info.Available {
-				runtime.EventsEmit(a.ctx, "update-available", info)
+				a.emitEvent("update-available", info)
 			}
 		}()
 	}
+
+	return nil
 }
 
-// beforeClose is called when the application is about to quit.
-// We use this to save the window size and position.
-func (a *App) beforeClose(ctx context.Context) bool {
-	// Save window size and position
-	w, h := runtime.WindowGetSize(ctx)
-	x, y := runtime.WindowGetPosition(ctx)
+// saveWindowState persists the window size and position before closing.
+func (a *App) saveWindowState() {
+	if a.mainWindow == nil {
+		return
+	}
+	w, h := a.mainWindow.Size()
+	x, y := a.mainWindow.Position()
 
 	_ = a.statePort.SetSetting("window.width", strconv.Itoa(w))
 	_ = a.statePort.SetSetting("window.height", strconv.Itoa(h))
 	_ = a.statePort.SetSetting("window.x", strconv.Itoa(x))
 	_ = a.statePort.SetSetting("window.y", strconv.Itoa(y))
-
-	return false // returning false means "allow close"
 }
 
 type CatalogDTO struct {
@@ -718,29 +717,25 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 				currentSrcCompleted = srcCompleted
 				currentDstCompleted = dstCompleted
 
-				if !a.isTest {
-					runtime.EventsEmit(a.ctx, "scan-progress", map[string]interface{}{
-						"sourceCount":          prevSourceCount + sourceCount,
-						"destCount":            prevDestCount + destCount,
-						"phase":                phase,
-						"totalComparisons":     prevTotalComparisons + totalComparisons,
-						"srcCompleted":         prevSrcCompleted + srcCompleted,
-						"dstCompleted":         prevDstCompleted + dstCompleted,
-						"mappingName":          mapping.Name,
-						"mappingIndex":         i + 1,
-						"totalMappings":        totalMappings,
-					})
-				}
+				a.emitEvent("scan-progress", map[string]interface{}{
+					"sourceCount":          prevSourceCount + sourceCount,
+					"destCount":            prevDestCount + destCount,
+					"phase":                phase,
+					"totalComparisons":     prevTotalComparisons + totalComparisons,
+					"srcCompleted":         prevSrcCompleted + srcCompleted,
+					"dstCompleted":         prevDstCompleted + dstCompleted,
+					"mappingName":          mapping.Name,
+					"mappingIndex":         i + 1,
+					"totalMappings":        totalMappings,
+				})
 			},
 			OnHashing: func(side string, path string, bytesProcessed int64, totalBytes int64) {
-				if !a.isTest {
-					runtime.EventsEmit(a.ctx, "scan-hashing", map[string]interface{}{
-						"side":           side,
-						"path":           path,
-						"bytesProcessed": bytesProcessed,
-						"totalBytes":     totalBytes,
-					})
-				}
+				a.emitEvent("scan-hashing", map[string]interface{}{
+					"side":           side,
+					"path":           path,
+					"bytesProcessed": bytesProcessed,
+					"totalBytes":     totalBytes,
+				})
 			},
 		}
 
@@ -774,10 +769,17 @@ func (a *App) RunScan(catalogID int64) (string, error) {
 // SelectDirectory opens a native OS folder picker dialog and returns the selected path.
 // It returns an empty string if the user cancels.
 func (a *App) SelectDirectory() (string, error) {
-	opts := runtime.OpenDialogOptions{
-		Title: "Select Folder",
+	if a.wailsApp == nil {
+		return "", fmt.Errorf("application not initialized")
 	}
-	path, err := runtime.OpenDirectoryDialog(a.ctx, opts)
+	dialog := a.wailsApp.Dialog.OpenFile().
+		SetTitle("Select Folder").
+		CanChooseDirectories(true).
+		CanChooseFiles(false)
+	if a.mainWindow != nil {
+		dialog.AttachToWindow(a.mainWindow)
+	}
+	path, err := dialog.PromptForSingleSelection()
 	if err != nil {
 		return "", fmt.Errorf("failed to open directory dialog: %v", err)
 	}
@@ -966,19 +968,17 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 			filesErrored++
 		}
 
-		if !a.isTest {
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems,
-				"total_items":     totalItems,
-				"processed_bytes": processedBytes,
-				"total_bytes":     totalBytes,
-				"current_file":    item.RelativePath,
-				"current_file_size": item.SizeBytes,
-				"current_file_processed_bytes": item.SizeBytes,
-				"action":          item.ChosenAction,
-				"error":           errorStr,
-			})
-		}
+		a.emitEvent("sync_progress", map[string]interface{}{
+			"processed_items": processedItems,
+			"total_items":     totalItems,
+			"processed_bytes": processedBytes,
+			"total_bytes":     totalBytes,
+			"current_file":    item.RelativePath,
+			"current_file_size": item.SizeBytes,
+			"current_file_processed_bytes": item.SizeBytes,
+			"action":          item.ChosenAction,
+			"error":           errorStr,
+		})
 	}
 
 	var lastEmit time.Time
@@ -992,7 +992,7 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 			}
 			lastEmit = now
 
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
+			a.emitEvent("sync_progress", map[string]interface{}{
 				"processed_items": processedItems + 1,
 				"total_items":     totalItems,
 				"processed_bytes": processedBytes + bytesCopied,
@@ -1007,19 +1007,17 @@ func (a *App) Sync(previewID string, dryRun bool, chosenActions map[int64]string
 	}
 
 	itemStartCallback := func(item port.PreviewItem) {
-		if !a.isTest {
-			runtime.EventsEmit(a.ctx, "sync_progress", map[string]interface{}{
-				"processed_items": processedItems + 1,
-				"total_items":     totalItems,
-				"processed_bytes": processedBytes,
-				"total_bytes":     totalBytes,
-				"current_file":    item.RelativePath,
-				"current_file_size": item.SizeBytes,
-				"current_file_processed_bytes": 0,
-				"action":          item.ChosenAction,
-				"error":           "",
-			})
-		}
+		a.emitEvent("sync_progress", map[string]interface{}{
+			"processed_items": processedItems + 1,
+			"total_items":     totalItems,
+			"processed_bytes": processedBytes,
+			"total_bytes":     totalBytes,
+			"current_file":    item.RelativePath,
+			"current_file_size": item.SizeBytes,
+			"current_file_processed_bytes": 0,
+			"action":          item.ChosenAction,
+			"error":           "",
+		})
 	}
 
 	opts := port.ExecuteOptions{
@@ -1190,13 +1188,17 @@ func (a *App) GetSyncLogEntries(syncLogID int64, offset, limit int) ([]SyncLogEn
 
 // ExportSyncLogCSV exports the entire log to a user-selected CSV file
 func (a *App) ExportSyncLogCSV(syncLogID int64) error {
-	filePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Export Sync Log",
-		DefaultFilename: fmt.Sprintf("synclog_%d.csv", syncLogID),
-		Filters: []runtime.FileFilter{
-			{DisplayName: "CSV Files", Pattern: "*.csv"},
-		},
-	})
+	if a.wailsApp == nil {
+		return fmt.Errorf("application not initialized")
+	}
+	dialog := a.wailsApp.Dialog.SaveFile().
+		SetMessage("Export Sync Log").
+		SetFilename(fmt.Sprintf("synclog_%d.csv", syncLogID)).
+		AddFilter("CSV Files", "*.csv")
+	if a.mainWindow != nil {
+		dialog.AttachToWindow(a.mainWindow)
+	}
+	filePath, err := dialog.PromptForSingleSelection()
 
 	if err != nil {
 		return fmt.Errorf("failed to open save dialog: %v", err)
@@ -1243,13 +1245,17 @@ type ExportDataDTO struct {
 }
 
 func (a *App) ExportData() (string, error) {
-	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Export File Synchronizer Data",
-		DefaultFilename: fmt.Sprintf("file-sync-export-%s.json", time.Now().Format("20060102-150405")),
-		Filters: []runtime.FileFilter{
-			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
-		},
-	})
+	if a.wailsApp == nil {
+		return "", fmt.Errorf("application not initialized")
+	}
+	dialog := a.wailsApp.Dialog.SaveFile().
+		SetMessage("Export File Synchronizer Data").
+		SetFilename(fmt.Sprintf("file-sync-export-%s.json", time.Now().Format("20060102-150405"))).
+		AddFilter("JSON Files (*.json)", "*.json")
+	if a.mainWindow != nil {
+		dialog.AttachToWindow(a.mainWindow)
+	}
+	filepath, err := dialog.PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -1301,12 +1307,18 @@ func (a *App) ExportData() (string, error) {
 }
 
 func (a *App) ImportData() (string, error) {
-	filepath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Import File Synchronizer Data",
-		Filters: []runtime.FileFilter{
-			{DisplayName: "JSON Files (*.json)", Pattern: "*.json"},
-		},
-	})
+	if a.wailsApp == nil {
+		return "", fmt.Errorf("application not initialized")
+	}
+	dialog := a.wailsApp.Dialog.OpenFile().
+		SetTitle("Import File Synchronizer Data").
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		AddFilter("JSON Files (*.json)", "*.json")
+	if a.mainWindow != nil {
+		dialog.AttachToWindow(a.mainWindow)
+	}
+	filepath, err := dialog.PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -1474,5 +1486,7 @@ func (a *App) RestartApp() {
 			_ = cmd.Wait()
 		}()
 	}
-	runtime.Quit(a.ctx)
+	if a.wailsApp != nil {
+		a.wailsApp.Quit()
+	}
 }

@@ -22,15 +22,21 @@ tasks:
     cmds:
       - npm run dev
 
-  dev:desktop:
-    desc: Start the Wails native development server (requires GUI environment)
+  bindings:
+    desc: Generate Wails v3 JS bindings for the frontend
     cmds:
-      - wails dev -tags webkit2_41 -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'"
+      - wails3 generate bindings -d web/bindings
+
+  dev:desktop:
+    desc: Start the Wails v3 native development server (requires GUI environment)
+    cmds:
+      - wails3 dev -config ./build/config.yml -tags webkit2_41
 
   build:
-    desc: Build the production desktop binary using Wails
+    desc: Build the production desktop binary
     cmds:
-      - wails build -tags webkit2_41 -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'"
+      - cd web && npm run build
+      - go build -tags "production,webkit2_41" -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'" -o build/bin/{{.BINARY_NAME}} .
 
   release:
     desc: Trigger the GitHub Actions release pipeline. Use BUMP=minor or BUMP=major for larger releases. (requires 'gh' CLI)

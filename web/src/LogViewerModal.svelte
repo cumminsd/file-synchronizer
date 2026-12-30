@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { X, FileText, AlertCircle, Search, Download } from 'lucide-svelte';
-  import { GetSyncLogEntries, ExportSyncLogCSV } from '../wailsjs/go/main/App.js';
+  import { GetSyncLogEntries, ExportSyncLogCSV } from '../bindings/synchronizer/app.js';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
 
   export let show = false;

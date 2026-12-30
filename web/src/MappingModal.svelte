@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { X, FolderSearch, HelpCircle, Plus, Trash2 } from 'lucide-svelte';
-  import { SelectDirectory } from '../wailsjs/go/main/App.js';
+  import { SelectDirectory } from '../bindings/synchronizer/app.js';
 
   export let show = false;
   export let mapping = null;

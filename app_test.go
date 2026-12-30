@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"synchronizer/internal/adapter/sqlite"
 	"synchronizer/internal/adapter/storage"
 	"synchronizer/internal/engine"
@@ -28,7 +29,7 @@ func setupTestApp(t *testing.T) (*App, *sqlite.StateAdapter, *sqlite.LogAdapter)
 	storageFactory := storage.NewDefaultStorageFactory()
 	app := NewApp(statePort, logPort, syncEngine, storageFactory, nil, "0.1.0-test", "")
 	app.isTest = true
-	app.startup(context.Background())
+	_ = app.ServiceStartup(context.Background(), application.ServiceOptions{})
 
 	return app, statePort, logPort
 }

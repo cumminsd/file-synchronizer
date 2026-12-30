@@ -8,13 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"synchronizer/internal/adapter/secret"
 	"synchronizer/internal/adapter/sqlite"
 	"synchronizer/internal/adapter/storage"
-	"synchronizer/internal/adapter/secret"
 	"synchronizer/internal/engine"
 )
 
@@ -109,29 +109,74 @@ func main() {
 	// Create an instance of the app structure (Wails backend bridge)
 	app := NewApp(statePort, logPort, syncEngine, storageFactory, secretStore, Version, appDataDir)
 
-	// Create application with options
-	err = wails.Run(&options.App{
-		Title:  fmt.Sprintf("File Synchronizer v%s", Version),
-		Width:  1024,
-		Height: 768,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	// Resolve saved window size and position
+	winWidth, winHeight := 1024, 768
+	if wStr, err := statePort.GetSetting("window.width"); err == nil {
+		if w, err := strconv.Atoi(wStr); err == nil && w > 0 {
+			winWidth = w
+		}
+	}
+	if hStr, err := statePort.GetSetting("window.height"); err == nil {
+		if h, err := strconv.Atoi(hStr); err == nil && h > 0 {
+			winHeight = h
+		}
+	}
+
+	var mainWindow *application.WebviewWindow
+
+	// Create Wails v3 application
+	wailsApp := application.New(application.Options{
+		Name:        "File Synchronizer",
+		Description: "Cross-platform file synchronization application",
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnBeforeClose:    app.beforeClose,
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "com.cumminsd.file-synchronizer",
-			OnSecondInstanceLaunch: func(secondInstanceData options.SecondInstanceData) {
-				// We could log or focus window here, but Wails handles focus natively on some platforms
+		Services: []application.Service{
+			application.NewService(app),
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.cumminsd.file-synchronizer",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if mainWindow != nil {
+					mainWindow.Show()
+					mainWindow.Focus()
+				}
 			},
-		},
-		Bind: []interface{}{
-			app,
 		},
 	})
 
-	if err != nil {
+	windowOpts := application.WebviewWindowOptions{
+		Title:            fmt.Sprintf("File Synchronizer v%s", Version),
+		Width:            winWidth,
+		Height:           winHeight,
+		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
+	}
+
+	// Workaround: Linux/GTK window managers misinterpret SetPosition,
+	// causing window drift. We skip restoring position on Linux to let the WM handle it.
+	if runtime.GOOS != "linux" {
+		if xStr, err := statePort.GetSetting("window.x"); err == nil {
+			if yStr, err := statePort.GetSetting("window.y"); err == nil {
+				if x, err := strconv.Atoi(xStr); err == nil {
+					if y, err := strconv.Atoi(yStr); err == nil {
+						windowOpts.InitialPosition = application.WindowXY
+						windowOpts.X = x
+						windowOpts.Y = y
+					}
+				}
+			}
+		}
+	}
+
+	mainWindow = wailsApp.Window.NewWithOptions(windowOpts)
+	app.SetWailsApp(wailsApp)
+	app.SetWindow(mainWindow)
+
+	mainWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		app.saveWindowState()
+	})
+
+	if err := wailsApp.Run(); err != nil {
 		log.Fatal("Wails Error:", err)
 	}
 }

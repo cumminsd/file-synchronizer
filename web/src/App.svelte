@@ -6,8 +6,8 @@
     RunScan, GetScanResults, Sync, CancelSync,
     GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV, GetVersion,
     CheckForUpdate, PerformUpdate, RestartApp
-  } from '../wailsjs/go/main/App.js';
-  import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime.js';
+  } from '../bindings/synchronizer/app.js';
+  import { Events } from '@wailsio/runtime';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
   import { Settings, Plus, Play, CheckCircle, Save, XCircle, Search, Moon, Sun, ShieldAlert, ArrowRight, ArrowLeft, CornerDownRight, Edit2, Trash2, HelpCircle, History, Ban, AlertCircle, Info } from 'lucide-svelte';
   import CatalogModal from './CatalogModal.svelte';
@@ -190,8 +190,8 @@
       loadCatalogs();
       GetVersion().then(v => appVersion = v);
       
-      EventsOn("update-available", (info) => {
-        updateInfo = info;
+      Events.On("update-available", (ev) => {
+        updateInfo = ev.data;
       });
     } catch (err) {}
 
@@ -219,10 +219,11 @@
     // Load catalogs
     await loadCatalogs();
 
-    EventsOn("sync_progress", (data) => {
-      syncProgress = data;
+    Events.On("sync_progress", (ev) => {
+      syncProgress = ev.data;
     });
-    EventsOn("scan-progress", (data) => {
+    Events.On("scan-progress", (ev) => {
+      const data = ev.data;
       if (data.phase === 'scanning' || data.phase === 'comparing') {
         scanProgress = { 
           ...scanProgress, 
@@ -234,7 +235,8 @@
         scanProgress = { ...scanProgress, ...data };
       }
     });
-    EventsOn("scan-hashing", (data) => {
+    Events.On("scan-hashing", (ev) => {
+      const data = ev.data;
       if (data.side === 'source') {
         scanProgress = { 
           ...scanProgress, 
@@ -256,10 +258,7 @@
   });
 
   onDestroy(() => {
-    EventsOff("sync_progress");
-    EventsOff("scan-progress");
-    EventsOff("scan-hashing");
-    EventsOff("update-available");
+    Events.Off("sync_progress", "scan-progress", "scan-hashing", "update-available");
   });
 
   async function performUpdate() {

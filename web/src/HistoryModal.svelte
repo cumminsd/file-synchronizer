@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { X, History, FileText, CheckCircle, AlertCircle, FileWarning } from 'lucide-svelte';
-  import { GetSyncLogs } from '../wailsjs/go/main/App.js';
+  import { GetSyncLogs } from '../bindings/synchronizer/app.js';
 
   export let show = false;
   export let catalogId = null;
