@@ -109,15 +109,62 @@ jobs:
           VER: ${{ needs.validate.outputs.version }}
         run: |
           (cd web && npm ci && npm run build)
-          mkdir -p package-windows
-          CGO_ENABLED=1 go build -tags production -ldflags "-H=windowsgui -X 'main.Version=${VER}'" -o package-windows/synchronizer-windows-amd64-portable.exe .
+          go install github.com/akavel/rsrc@latest
+          "$(go env GOPATH)/bin/rsrc" -ico build/windows/icon.ico -o rsrc_windows_amd64.syso
+          mkdir -p build/bin dist package-windows
+          CGO_ENABLED=1 go build -tags production -ldflags "-H=windowsgui -X 'main.Version=${VER}'" -o build/bin/synchronizer.exe .
+
+      - name: Sign Windows executable (Azure Trusted Signing)
+        if: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+        uses: azure/trusted-signing-action@v0.5.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: build/bin
+          files-folder-filter: synchronizer.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Package portable zip and build Windows NSIS installer
+        shell: bash
+        env:
+          VER: ${{ needs.validate.outputs.version }}
+        run: |
+          cp build/bin/synchronizer.exe package-windows/synchronizer-windows-amd64-portable.exe
           cp INSTALL.md package-windows/INSTALL.md
-          powershell -Command "Compress-Archive -Path 'package-windows\*' -DestinationPath '.\synchronizer-windows-amd64-portable.zip'"
+          powershell -Command "Compress-Archive -Path 'package-windows\*' -DestinationPath 'dist\synchronizer-windows-amd64-portable.zip'"
+          choco install nsis -y --no-progress || true
+          MAKENSIS="makensis"
+          if ! command -v makensis >/dev/null 2>&1; then
+            MAKENSIS="/c/Program Files (x86)/NSIS/makensis.exe"
+          fi
+          "$MAKENSIS" "-DAPP_VERSION=${VER}" build/windows/installer.nsi
+
+      - name: Sign Windows NSIS installer (Azure Trusted Signing)
+        if: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+        uses: azure/trusted-signing-action@v0.5.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: dist
+          files-folder-filter: synchronizer-setup-*.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows-amd64
-          path: synchronizer-windows-amd64-portable.zip
+          path: dist/*
           retention-days: 1
 
   build-macos:
