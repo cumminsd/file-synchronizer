@@ -27,14 +27,14 @@ tasks:
   dev:desktop:
     desc: Start the Wails v3 native development server (requires GUI environment)
     cmds:
-      - wails3 dev -config ./build/config.yml -tags webkit2_41
+      - wails3 dev -config ./build/config.yml
 
   build:
     desc: Build the production desktop binary with injected BUILD_VERSION
     cmds:
       - cd web && npm run build
       - mkdir -p build/bin
-      - go build -tags "production,webkit2_41" -ldflags "{{.LDFLAGS}}" -o build/bin/{{.BINARY_NAME}} .
+      - go build -tags production -ldflags "{{.LDFLAGS}}" -o build/bin/{{.BINARY_NAME}} .
 
   release:
     desc: Trigger GitHub Actions release workflow from a clean, up-to-date main branch

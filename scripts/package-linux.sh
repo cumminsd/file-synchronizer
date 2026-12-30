@@ -42,13 +42,13 @@ contents:
   - src: "./$APP_NAME.desktop"
     dst: "/usr/share/applications/$APP_NAME.desktop"
 depends:
-  - libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37
-  - libgtk-3-0
+  - libwebkitgtk-6.0-4
+  - libgtk-4-1
 overrides:
   rpm:
     depends:
-      - webkit2gtk3
-      - gtk3
+      - webkitgtk6.0
+      - gtk4
 EOF
 
 cat <<EOF > build/$APP_NAME.desktop
