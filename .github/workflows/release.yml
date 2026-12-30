@@ -2,126 +2,71 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      bump:
-        description: 'Manual Version Bump Type'
-        required: true
-        default: 'patch'
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
-  versioning:
-    name: Generate Version
+  validate:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
-      new_tag: ${{ steps.tag_version.outputs.new_tag }}
-      new_version: ${{ steps.tag_version.outputs.new_version }}
+      version: ${{ steps.ver.outputs.version }}
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Bump version and push tag
-        id: tag_version
-        uses: mathieudutour/github-tag-action@v6.2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          default_bump: ${{ github.event.inputs.bump || 'patch' }}
-          release_branches: main
+      - name: Validate VERSION and tag non-existence
+        id: ver
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION '$VERSION' must be bare X.Y.Z semver"
+            exit 1
+          fi
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: Build on ${{ matrix.os }}
-    needs: versioning
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux/amd64
-            artifact_name: synchronizer-linux-amd64
-          - os: windows-latest
-            platform: windows/amd64
-            artifact_name: synchronizer-windows-amd64
-          - os: macos-latest
-            platform: darwin/universal
-            artifact_name: synchronizer-macos-universal
-    
+  build-linux:
+    needs: validate
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+          go-version: '1.27'
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
 
-      - name: Install Linux Dependencies
-        if: runner.os == 'Linux'
+      - name: Install Linux GTK/WebKitGTK dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev nsis
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
-      - name: Install Windows NSIS
-        if: runner.os == 'Windows'
-        run: choco install nsis
-
-      - name: Install Wails v3
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
-
-      - name: Set APP_VERSION
-        shell: bash
-        run: echo "APP_VERSION=${{ needs.versioning.outputs.new_version }}" >> $GITHUB_ENV
-
-      - name: Build Frontend
-        run: cd web && npm ci && npm run build
-
-      - name: Build macOS
-        if: runner.os == 'macOS'
+      - name: Build frontend and Linux binary
+        env:
+          VER: ${{ needs.validate.outputs.version }}
         run: |
-          mkdir -p package-macos/synchronizer.app/Contents/MacOS
-          go build -tags production -ldflags "-X 'main.Version=${APP_VERSION}'" -o package-macos/synchronizer.app/Contents/MacOS/synchronizer .
-          cp INSTALL.md package-macos/
-          hdiutil create -volname "File Synchronizer" -srcfolder package-macos -ov -format UDZO synchronizer.dmg
-          mv synchronizer.dmg ./${{ matrix.artifact_name }}.dmg
-          cd package-macos
-          zip -r ../${{ matrix.artifact_name }}.zip *
-          
-      - name: Build Windows
-        if: runner.os == 'Windows'
-        run: |
-          New-Item -ItemType Directory -Force -Path "package-windows"
-          go build -tags production -ldflags "-H=windowsgui -X 'main.Version=${APP_VERSION}'" -o "package-windows\${{ matrix.artifact_name }}-portable.exe" .
-          Copy-Item -Path "INSTALL.md" -Destination "package-windows\INSTALL.md"
-          Compress-Archive -Path "package-windows\*" -DestinationPath ".\${{ matrix.artifact_name }}-portable.zip"
-
-      - name: Build Linux
-        if: runner.os == 'Linux'
-        run: |
+          (cd web && npm ci && npm run build)
           mkdir -p build/bin
-          go build -tags "production,webkit2_41" -ldflags "-X 'main.Version=${APP_VERSION}'" -o build/bin/synchronizer .
-          
-          ./scripts/package-linux.sh "${APP_VERSION}"
-          
-          # Create a clean packaging directory
+          go build -tags "production,webkit2_41" -ldflags "-X 'main.Version=${VER}'" -o build/bin/synchronizer .
+          ./scripts/package-linux.sh "${VER}"
+
           mkdir -p package-linux
-          mv build/bin/synchronizer package-linux/${{ matrix.artifact_name }}
+          cp build/bin/synchronizer package-linux/synchronizer-linux-amd64
           cp build/appicon.png package-linux/icon.png
           cp INSTALL.md package-linux/
-          
-          # Generate a .desktop file
+
           cat << 'EOF' > package-linux/file-synchronizer.desktop
           [Desktop Entry]
           Name=File Synchronizer
@@ -130,72 +75,133 @@ jobs:
           Type=Application
           Categories=Utility;System;
           EOF
-          
-          cd package-linux
-          tar -czvf ../${{ matrix.artifact_name }}.tar.gz *
-          cd ..
 
-      - name: Upload Artifacts (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+          cd package-linux
+          tar -czvf ../synchronizer-linux-amd64.tar.gz *
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
+          name: release-linux-amd64
           path: |
-            ${{ matrix.artifact_name }}.tar.gz
+            synchronizer-linux-amd64.tar.gz
             build/dist/*.deb
             build/dist/*.rpm
             build/dist/*.AppImage
           retention-days: 1
 
-      - name: Upload Artifacts (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            ${{ matrix.artifact_name }}-portable.zip
-            ${{ matrix.artifact_name }}-setup.exe
-          retention-days: 1
-
-      - name: Upload Artifacts (macOS)
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            ${{ matrix.artifact_name }}.dmg
-            ${{ matrix.artifact_name }}.zip
-          retention-days: 1
-
-  release:
-    name: Create Release
-    needs: [versioning, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  build-windows:
+    needs: validate
+    runs-on: windows-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
 
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - name: Build frontend and Windows amd64 binary
+        shell: bash
+        env:
+          VER: ${{ needs.validate.outputs.version }}
+        run: |
+          (cd web && npm ci && npm run build)
+          mkdir -p package-windows
+          CGO_ENABLED=1 go build -tags production -ldflags "-H=windowsgui -X 'main.Version=${VER}'" -o package-windows/synchronizer-windows-amd64-portable.exe .
+          cp INSTALL.md package-windows/INSTALL.md
+          powershell -Command "Compress-Archive -Path 'package-windows\*' -DestinationPath '.\synchronizer-windows-amd64-portable.zip'"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-amd64
+          path: synchronizer-windows-amd64-portable.zip
+          retention-days: 1
+
+  build-macos:
+    needs: validate
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build frontend, macOS .app bundle, and .dmg
+        env:
+          VER: ${{ needs.validate.outputs.version }}
+        run: |
+          (cd web && npm ci && npm run build)
+          mkdir -p dist package-macos
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -tags production -ldflags "-X 'main.Version=${VER}'" -o dist/synchronizer-darwin-arm64 .
+
+          APP="package-macos/File Synchronizer.app"
+          mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
+          cp dist/synchronizer-darwin-arm64 "${APP}/Contents/MacOS/synchronizer"
+          chmod +x "${APP}/Contents/MacOS/synchronizer"
+          cp build/darwin/Info.plist "${APP}/Contents/Info.plist"
+
+          ICONSET="$(mktemp -d)/AppIcon.iconset"
+          mkdir -p "$ICONSET"
+          for sz in 16 32 128 256 512; do
+            sips -z "$sz" "$sz" build/appicon.png --out "${ICONSET}/icon_${sz}x${sz}.png" >/dev/null
+          done
+          cp "${ICONSET}/icon_32x32.png" "${ICONSET}/icon_16x16@2x.png"
+          cp "${ICONSET}/icon_256x256.png" "${ICONSET}/icon_128x128@2x.png"
+          cp "${ICONSET}/icon_512x512.png" "${ICONSET}/icon_256x256@2x.png"
+          iconutil -c icns "$ICONSET" -o "${APP}/Contents/Resources/AppIcon.icns"
+
+          codesign --force --deep --sign - "$APP"
+          cp INSTALL.md package-macos/
+          hdiutil create -volname "File Synchronizer" -srcfolder package-macos -ov -format UDZO synchronizer-macos-arm64.dmg
+          (cd package-macos && zip -r ../synchronizer-macos-arm64.zip *)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-arm64
+          path: |
+            synchronizer-macos-arm64.dmg
+            synchronizer-macos-arm64.zip
+          retention-days: 1
+
+  publish:
+    needs: [validate, build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Generate Checksums
+      - name: Generate SHA-256 checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ needs.validate.outputs.version }}
         run: |
           cd artifacts
-          find . -type f -exec sha256sum {} + | sed 's| \./| |' > ../SHA256SUMS.txt
-          cat ../SHA256SUMS.txt
+          sha256sum * > ../SHA256SUMS.txt
+          gh release create "v${VER}" * ../SHA256SUMS.txt ../INSTALL.md --title "v${VER}" --generate-notes
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.versioning.outputs.new_tag }}
-          name: Release ${{ needs.versioning.outputs.new_tag }}
-          draft: false
-          files: |
-            artifacts/*
-            SHA256SUMS.txt
-            INSTALL.md
+      - name: Bump patch version in VERSION and push to main
+        env:
+          VER: ${{ needs.validate.outputs.version }}
+        run: |
+          IFS='.' read -r MAJ MIN PAT <<< "$VER"
+          NEXT_VER="${MAJ}.${MIN}.$((PAT + 1))"
+          echo "$NEXT_VER" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "[skip ci] chore(release): bump VERSION to ${NEXT_VER}"
+          git push origin main

@@ -2,13 +2,10 @@ version: '3'
 
 vars:
   BINARY_NAME: synchronizer
-  NEXT_DEV_VERSION:
-    sh: |
-      TAG=$(git tag --merged HEAD --sort=-v:refname 2>/dev/null | head -n 1 || echo "v0.0.0")
-      [ -z "$TAG" ] && TAG="v0.0.0"
-      TAG=${TAG#v}
-      IFS='.' read -r major minor patch <<< "$TAG"
-      echo "$major.$minor.$((patch + 1))-dev"
+  RAW_VERSION:
+    sh: tr -d '[:space:]' < VERSION
+  BUILD_VERSION: '{{if eq .RELEASE "true"}}{{.RAW_VERSION}}{{else}}{{.RAW_VERSION}}-dev{{end}}'
+  LDFLAGS: "-X 'main.Version={{.BUILD_VERSION}}'"
 
 tasks:
   default:
@@ -33,16 +30,23 @@ tasks:
       - wails3 dev -config ./build/config.yml -tags webkit2_41
 
   build:
-    desc: Build the production desktop binary
+    desc: Build the production desktop binary with injected BUILD_VERSION
     cmds:
       - cd web && npm run build
-      - go build -tags "production,webkit2_41" -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'" -o build/bin/{{.BINARY_NAME}} .
+      - mkdir -p build/bin
+      - go build -tags "production,webkit2_41" -ldflags "{{.LDFLAGS}}" -o build/bin/{{.BINARY_NAME}} .
 
   release:
-    desc: Trigger the GitHub Actions release pipeline. Use BUMP=minor or BUMP=major for larger releases. (requires 'gh' CLI)
+    desc: Trigger GitHub Actions release workflow from a clean, up-to-date main branch
+    preconditions:
+      - sh: '[ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]'
+        msg: "Must be on main branch to trigger a release."
+      - sh: '[ -z "$(git status --porcelain)" ]'
+        msg: "Working tree must be clean before releasing."
+      - sh: 'git fetch origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]'
+        msg: "Local main HEAD must match origin/main."
     cmds:
-      - gh workflow run release.yml -f bump={{.BUMP | default "patch"}}
-      - echo "GitHub release pipeline triggered successfully! Check GitHub Actions for progress."
+      - gh workflow run release.yml --ref main
 
 
   build:linux-packages:
@@ -60,7 +64,8 @@ tasks:
   build:backend:
     desc: Build just the Go backend binary without the Wails GUI packaging
     cmds:
-      - go build -ldflags "-X 'main.Version={{.NEXT_DEV_VERSION}}'" -o build/bin/{{.BINARY_NAME}}-backend .
+      - mkdir -p build/bin
+      - go build -ldflags "{{.LDFLAGS}}" -o build/bin/{{.BINARY_NAME}}-backend .
 
   test:backend:
     desc: Run backend unit tests with race detector
