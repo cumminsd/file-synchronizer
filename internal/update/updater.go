@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/creativeprojects/go-selfupdate"
 )
@@ -11,6 +12,12 @@ import (
 const (
 	repoName = "cumminsd/file-synchronizer"
 )
+
+// IsDevVersion reports whether version represents a development build rather than a release.
+func IsDevVersion(version string) bool {
+	v := strings.TrimSpace(strings.ToLower(version))
+	return v == "" || v == "dev" || strings.HasSuffix(v, "-dev")
+}
 
 // Updater handles checking for and applying application updates.
 type Updater struct {
@@ -39,6 +46,10 @@ func NewUpdater() (*Updater, error) {
 // CheckForUpdate checks if there is a newer release available on GitHub.
 // It returns the release details and a boolean indicating if an update is available.
 func (u *Updater) CheckForUpdate(ctx context.Context, currentVersion string) (*selfupdate.Release, bool, error) {
+	if IsDevVersion(currentVersion) {
+		return nil, false, nil
+	}
+
 	latest, found, err := u.updater.DetectLatest(ctx, selfupdate.ParseSlug(repoName))
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to check for updates: %w", err)

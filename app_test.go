@@ -263,3 +263,16 @@ func TestApp_TwoWaySyncAndConflict(t *testing.T) {
 		t.Errorf("expected dest to be resolved to 'v2-src', got %s", string(b))
 	}
 }
+
+func TestApp_CheckForUpdate_DevVersion(t *testing.T) {
+	app, _, _ := setupTestApp(t)
+	app.version = "0.4.2-dev"
+
+	info, err := app.CheckForUpdate()
+	if err != nil {
+		t.Fatalf("CheckForUpdate returned unexpected error for dev version: %v", err)
+	}
+	if info.Available {
+		t.Fatalf("CheckForUpdate returned Available=true for dev version, want false")
+	}
+}

@@ -96,8 +96,8 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 
-	// Trigger update check in background, but only if not running tests
-	if flag.Lookup("test.v") == nil {
+	// Trigger update check in background, but only for release builds and not when running tests
+	if flag.Lookup("test.v") == nil && !update.IsDevVersion(a.version) {
 		go func() {
 			fmt.Println("Auto-Updater: Checking for updates...")
 			info, err := a.CheckForUpdate()
@@ -1426,6 +1426,9 @@ type UpdateInfoDTO struct {
 
 // CheckForUpdate manually triggers an update check
 func (a *App) CheckForUpdate() (UpdateInfoDTO, error) {
+	if update.IsDevVersion(a.version) {
+		return UpdateInfoDTO{Available: false}, nil
+	}
 	if a.updater == nil {
 		return UpdateInfoDTO{}, fmt.Errorf("updater not initialized")
 	}
