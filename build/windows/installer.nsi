@@ -5,6 +5,8 @@
 
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "..\..\dist\synchronizer-setup-${APP_VERSION}-amd64.exe"
+Icon "icon.ico"
+UninstallIcon "icon.ico"
 InstallDir "$PROGRAMFILES64\File Synchronizer"
 RequestExecutionLevel admin
 
