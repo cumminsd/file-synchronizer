@@ -25,6 +25,7 @@ vi.mock('../bindings/synchronizer/app.js', () => ({
 	GetVersion: vi.fn().mockResolvedValue('0.1.0-test'),
 	CheckForUpdate: vi.fn().mockResolvedValue({ available: false }),
 	PerformUpdate: vi.fn(),
+	OpenReleasePage: vi.fn(),
 	RestartApp: vi.fn(),
 	SelectDirectory: vi.fn().mockResolvedValue(''),
 	ExportData: vi.fn(),

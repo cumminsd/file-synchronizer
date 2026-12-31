@@ -721,6 +721,13 @@ export class UpdateInfoDTO {
              */
             this["notes"] = "";
         }
+        if (!("platform" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["platform"] = "";
+        }
 
         Object.assign(this, $$source);
     }

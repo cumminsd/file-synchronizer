@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +20,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/creativeprojects/go-selfupdate"
 	"synchronizer/internal/update"
 )
 
@@ -42,7 +42,7 @@ type App struct {
 	version        string
 	appDataDir     string
 	updater        *update.Updater
-	latestRelease  *selfupdate.Release
+	latestRelease  *update.Release
 }
 
 func NewApp(state port.StatePort, logP port.LogPort, e port.SyncUseCase, sf port.StorageFactory, sec port.SecretStore, version string, appDataDir string) *App {
@@ -97,13 +97,13 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	// Trigger update check in background, but only for release builds and not when running tests
 	if flag.Lookup("test.v") == nil && !update.IsDevVersion(a.version) {
 		go func() {
-			fmt.Println("Auto-Updater: Checking for updates...")
+			log.Println("Auto-Updater: Checking for updates...")
 			info, err := a.CheckForUpdate()
 			if err != nil {
-				fmt.Printf("Auto-Updater: Error checking for updates: %v\n", err)
+				log.Printf("Auto-Updater: Error checking for updates: %v", err)
 				return
 			}
-			fmt.Printf("Auto-Updater: Update check complete. Available=%v, Version=%s\n", info.Available, info.Version)
+			log.Printf("Auto-Updater: Update check complete. Available=%v, Version=%s", info.Available, info.Version)
 			if info.Available {
 				a.emitEvent("update-available", info)
 			}
@@ -1436,6 +1436,7 @@ type UpdateInfoDTO struct {
 	Version   string `json:"version"`
 	URL       string `json:"url"`
 	Notes     string `json:"notes"`
+	Platform  string `json:"platform"`
 }
 
 // CheckForUpdate manually triggers an update check
@@ -1458,18 +1459,37 @@ func (a *App) CheckForUpdate() (UpdateInfoDTO, error) {
 	
 	return UpdateInfoDTO{
 		Available: true,
-		Version:   release.Version(),
+		Version:   release.Version,
 		URL:       release.URL,
-		Notes:     release.ReleaseNotes,
+		Notes:     release.Notes,
+		Platform:  a.updater.Platform(),
 	}, nil
 }
 
-// PerformUpdate applies the latest release downloaded from GitHub
+// OpenReleasePage opens the latest release page in the user's default browser.
+func (a *App) OpenReleasePage() error {
+	if a.updater == nil || a.latestRelease == nil {
+		return fmt.Errorf("no update available or checked")
+	}
+	return a.updater.OpenReleasePage(a.latestRelease)
+}
+
+// PerformUpdate downloads and launches the platform installer (or opens the release page).
 func (a *App) PerformUpdate() error {
 	if a.updater == nil || a.latestRelease == nil {
 		return fmt.Errorf("no update available or checked")
 	}
-	return a.updater.PerformUpdate(a.ctx, a.latestRelease)
+	shouldQuit, err := a.updater.PerformUpdate(a.ctx, a.latestRelease)
+	if err != nil {
+		return err
+	}
+	if shouldQuit && a.wailsApp != nil {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			a.wailsApp.Quit()
+		}()
+	}
+	return nil
 }
 
 // RestartApp gracefully quits the application so the user can restart it (or automatically if Wails supports it)

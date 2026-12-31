@@ -175,7 +175,15 @@ export function ListCatalogs() {
 }
 
 /**
- * PerformUpdate applies the latest release downloaded from GitHub
+ * OpenReleasePage opens the latest release page in the user's default browser.
+ * @returns {$CancellablePromise<void>}
+ */
+export function OpenReleasePage() {
+    return $Call.ByID(815420409);
+}
+
+/**
+ * PerformUpdate downloads and launches the platform installer (or opens the release page).
  * @returns {$CancellablePromise<void>}
  */
 export function PerformUpdate() {

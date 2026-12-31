@@ -5,7 +5,7 @@
     GetMappings, SaveMapping, DeleteMapping, DuplicateMapping, ReorderMappings, ValidateMapping,
     RunScan, GetScanResults, Sync, CancelSync,
     GetSetting, SetSetting, GetSyncLogs, GetSyncLogEntries, ExportSyncLogCSV, GetVersion,
-    CheckForUpdate, PerformUpdate, RestartApp
+    CheckForUpdate, PerformUpdate, OpenReleasePage, RestartApp
   } from '../bindings/synchronizer/app.js';
   import { Events } from '@wailsio/runtime';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
@@ -40,6 +40,7 @@
   let updateInfo = null;
   let isUpdating = false;
   let updateSuccess = false;
+  let updatePlatform = '';
   
   let draggedMappingIndex = null;
   let dragOverIndex = null;
@@ -189,7 +190,12 @@
     try {
       loadCatalogs();
       GetVersion().then(v => appVersion = v);
-      
+      CheckForUpdate().then(info => {
+        if (info && info.available) {
+          updateInfo = info;
+        }
+      }).catch(() => {});
+
       Events.On("update-available", (ev) => {
         updateInfo = ev.data;
       });
@@ -263,14 +269,25 @@
 
   async function performUpdate() {
     isUpdating = true;
+    const platform = updateInfo?.platform || '';
     try {
       await PerformUpdate();
+      updatePlatform = platform;
       updateSuccess = true;
       updateInfo = null;
     } catch (err) {
       promptAlert("Update Failed", "Failed to perform update: " + err);
     } finally {
       isUpdating = false;
+    }
+  }
+
+  async function openReleasePage() {
+    try {
+      await OpenReleasePage();
+      updateInfo = null;
+    } catch (err) {
+      promptAlert("Update Failed", "Failed to open release page: " + err);
     }
   }
 
@@ -797,6 +814,10 @@
         {#if isUpdating}
           <div class="spinner" style="width: 16px; height: 16px; border-color: rgba(255,255,255,0.3); border-top-color: white;"></div>
           <span>Updating...</span>
+        {:else if updateInfo.platform === 'linux'}
+          <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={performUpdate}>Replace Binary</button>
+          <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={openReleasePage}>Re-install</button>
+          <button class="btn" style="background: transparent; border: none; color: white; padding: 4px 12px; height: auto;" on:click={() => updateInfo = null}>Dismiss</button>
         {:else}
           <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={performUpdate}>Update Now</button>
           <button class="btn" style="background: transparent; border: none; color: white; padding: 4px 12px; height: auto;" on:click={() => updateInfo = null}>Dismiss</button>
@@ -809,9 +830,17 @@
     <div class="banner" style="background: #10b981; color: white; display: flex; justify-content: space-between; align-items: center; z-index: 100;">
       <div style="display: flex; align-items: center; gap: 8px;">
         <CheckCircle size={18} />
-        Update successful! Restart the app to apply changes.
+        {#if updatePlatform === 'linux'}
+          Binary updated! Restart the app to apply changes.
+        {:else}
+          Installer opened. Follow the prompts to complete the update.
+        {/if}
       </div>
-      <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={RestartApp}>Restart</button>
+      {#if updatePlatform === 'linux'}
+        <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={RestartApp}>Restart</button>
+      {:else}
+        <button class="btn" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 12px; height: auto;" on:click={() => updateSuccess = false}>Dismiss</button>
+      {/if}
     </div>
   {/if}
 
